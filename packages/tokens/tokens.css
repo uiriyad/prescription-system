@@ -1,0 +1,7 @@
+:root{
+  --c-white:#FFFFFF;--c-green:#1FC690;--c-pine:#0C4733;--c-charcoal:#06150F;
+  --c-alert:#D92D20;--c-alert-soft:#FEF0EF;--c-green-soft:#E8F9F2;--c-line:#E3E8E5;--c-muted:#5B6B64;
+  --f-en:'Inter',system-ui,sans-serif;--f-bn:'Hind Siliguri','Inter',system-ui,sans-serif;
+  --r-sm:6px;--r-md:10px;--r-lg:16px;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+}

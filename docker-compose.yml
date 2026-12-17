@@ -1,0 +1,13 @@
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: rx, POSTGRES_PASSWORD: rx, POSTGRES_DB: rx }
+    ports: ["5432:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+  minio:
+    image: minio/minio:RELEASE.2025-01-20T14-49-07Z
+    command: server /data --console-address ":9001"
+    environment: { MINIO_ROOT_USER: rx, MINIO_ROOT_PASSWORD: rxminio123 }
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [files:/data]
+volumes: { db: {}, files: {} }

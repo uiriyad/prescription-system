@@ -1,0 +1,12 @@
+{
+  "name": "prescription-system",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev:server": "pnpm --filter @rx/server dev",
+    "dev:portal": "pnpm --filter @rx/portal dev",
+    "dev:desktop": "pnpm --filter @rx/desktop tauri dev",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

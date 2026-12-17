@@ -1,0 +1,32 @@
+# Prescription system
+
+Prescription management for doctors in Bangladesh. The patient's mobile number is their user ID: when a doctor writes a prescription for a number, it is saved to that patient's record, which the patient sees after logging in with an OTP.
+
+## Structure
+```
+apps/
+  server/     Fastify + Drizzle + PostgreSQL API (auth, patients, prescriptions, sync)
+  desktop/    Tauri 2 + React doctor app, offline-first with local SQLite
+  portal/     React + Vite PWA: patient portal and admin panel
+packages/
+  shared/     Zod schemas, phone normalisation, dose parsing, allergy check (used by all apps)
+  tokens/     Design tokens: colours, fonts, spacing (change the theme here only)
+brand/        Logo SVG files
+docs/         API design
+docker-compose.yml   PostgreSQL + MinIO + server, for local dev and Bangladesh hosting
+```
+
+## Run locally
+```
+pnpm install
+docker compose up -d db minio
+pnpm --filter @rx/server db:migrate && pnpm --filter @rx/server db:seed
+pnpm dev:server      # http://localhost:4000
+pnpm dev:portal      # http://localhost:5173
+pnpm dev:desktop     # needs Rust + Tauri prerequisites
+```
+
+## Data rules
+- Real patient data must be hosted in Bangladesh (DGHS telehealth guideline). Any Vercel deployment is a demo with sample data only.
+- Prescriptions are append-only and stored as rows, not files. PDFs are generated on demand.
+- Files (lab reports, photos) go to MinIO; the database keeps only the object key.
