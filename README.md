@@ -38,3 +38,14 @@ Server tests run against a real PostgreSQL database (`TEST_DATABASE_URL`, defaul
 pnpm --filter @rx/server test
 ```
 Demo logins after `db:seed`: doctor `01700000001` / `demo1234`, second doctor `01700000002`, assistant `01700000003`.
+
+## Online demo
+https://pharmus-demo.vercel.app (portal) and https://pharmus-demo.vercel.app/doctor/ (doctor app).
+Built by `scripts/build-vercel.mjs`; the API runs on an in-memory database with sample data and resets on restart.
+Sample data only: real patient data must be hosted in Bangladesh.
+
+## Not done yet (before real patients)
+- TOTP 2FA for doctors and admins (column ready)
+- SQLCipher encryption of the desktop SQLite file
+- Admin panel (BMDC verification, clinics, medicine list), lab report upload to MinIO
+- Real SMS gateway (lib/sms.ts), QR scanning in the doctor app, Tauri installers (code compiles)
