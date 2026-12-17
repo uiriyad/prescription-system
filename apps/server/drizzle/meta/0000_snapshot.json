@@ -1,5 +1,5 @@
 {
-  "id": "6a8a4dab-6937-4347-bdab-81893ca24db0",
+  "id": "5908e3dd-109a-47f1-8c99-5dec7fb847aa",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -154,9 +154,10 @@
         },
         "server_seq": {
           "name": "server_seq",
-          "type": "bigserial",
+          "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "nextval('sync_seq')"
         },
         "created_at": {
           "name": "created_at",
@@ -469,9 +470,10 @@
         },
         "server_seq": {
           "name": "server_seq",
-          "type": "bigserial",
+          "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "nextval('sync_seq')"
         },
         "created_at": {
           "name": "created_at",
@@ -746,9 +748,10 @@
         },
         "server_seq": {
           "name": "server_seq",
-          "type": "bigserial",
+          "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "nextval('sync_seq')"
         },
         "created_at": {
           "name": "created_at",
@@ -891,6 +894,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "server_seq": {
+          "name": "server_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nextval('sync_seq')"
         }
       },
       "indexes": {
@@ -967,9 +977,10 @@
         },
         "server_seq": {
           "name": "server_seq",
-          "type": "bigserial",
+          "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "nextval('sync_seq')"
         }
       },
       "indexes": {
@@ -1181,9 +1192,10 @@
         },
         "server_seq": {
           "name": "server_seq",
-          "type": "bigserial",
+          "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "nextval('sync_seq')"
         },
         "created_at": {
           "name": "created_at",
@@ -1525,9 +1537,10 @@
         },
         "server_seq": {
           "name": "server_seq",
-          "type": "bigserial",
+          "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "nextval('sync_seq')"
         },
         "created_at": {
           "name": "created_at",
@@ -1786,9 +1799,10 @@
         },
         "server_seq": {
           "name": "server_seq",
-          "type": "bigserial",
+          "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "nextval('sync_seq')"
         }
       },
       "indexes": {},
@@ -1880,7 +1894,18 @@
     }
   },
   "schemas": {},
-  "sequences": {},
+  "sequences": {
+    "public.sync_seq": {
+      "name": "sync_seq",
+      "schema": "public",
+      "increment": "1",
+      "startWith": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "cache": "1",
+      "cycle": false
+    }
+  },
   "roles": {},
   "policies": {},
   "views": {},

@@ -30,3 +30,10 @@ pnpm dev:desktop     # needs Rust + Tauri prerequisites
 - Real patient data must be hosted in Bangladesh (DGHS telehealth guideline). Any Vercel deployment is a demo with sample data only.
 - Prescriptions are append-only and stored as rows, not files. PDFs are generated on demand.
 - Files (lab reports, photos) go to MinIO; the database keeps only the object key.
+
+## Tests
+Server tests run against a real PostgreSQL database (`TEST_DATABASE_URL`, default `postgres://rx:rx@localhost:5432/rx_test`; the test wipes it):
+```
+pnpm --filter @rx/server test
+```
+Demo logins after `db:seed`: doctor `01700000001` / `demo1234`, second doctor `01700000002`, assistant `01700000003`.

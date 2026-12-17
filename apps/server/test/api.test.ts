@@ -1,0 +1,138 @@
+/**
+ * End-to-end API tests against a real PostgreSQL (TEST_DATABASE_URL, default rx_test).
+ * Covers the core product rules: phone becomes the account, allergy block, idempotent sync,
+ * history needs patient consent, patient OTP login sees all doctors' prescriptions.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql as dsql } from "drizzle-orm";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import type { FastifyInstance } from "fastify";
+import { buildApp } from "../src/app.js";
+import { db, sql } from "../src/db/client.js";
+import { generics, medicines, staffUsers } from "../src/db/schema.js";
+import { hashPassword } from "../src/lib/password.js";
+
+let app: FastifyInstance;
+let docA = "", docB = "";
+let para = { genericId: "", medicineId: "" }, amox = { genericId: "", medicineId: "" };
+const PHONE = "01811" + String(Math.floor(Math.random() * 1e6)).padStart(6, "0");
+
+async function call(method: "GET" | "POST", url: string, token?: string, body?: unknown) {
+  const r = await app.inject({ method, url: `/api/v1${url}`, headers: token ? { authorization: `Bearer ${token}` } : {}, payload: body as object });
+  return { status: r.statusCode, body: r.json() };
+}
+const item = (m: { genericId: string; medicineId: string }, extra: object = {}) =>
+  ({ id: randomUUID(), medicineId: m.medicineId, genericId: m.genericId, brandText: "Demo", dose: "1+0+1", timing: "after_food", durationDays: 5, ...extra });
+const rx = (patientId: string, items: object[]) =>
+  ({ id: randomUUID(), patientId, clientCreatedAt: new Date().toISOString(), diagnosis: "Fever", items });
+
+beforeAll(async () => {
+  await db.execute(dsql`drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;`);
+  await migrate(db, { migrationsFolder: "./drizzle" });
+  app = await buildApp();
+  const pw = await hashPassword("pw");
+  const [a] = await db.insert(staffUsers).values({ phone: "+8801700000101", name: "Dr A", role: "doctor", passwordHash: pw }).returning();
+  const [b] = await db.insert(staffUsers).values({ phone: "+8801700000102", name: "Dr B", role: "doctor", passwordHash: pw }).returning();
+  for (const [name, set] of [["Paracetamol", (v: typeof para) => (para = v)], ["Amoxicillin", (v: typeof para) => (amox = v)]] as const) {
+    const [g] = await db.insert(generics).values({ name }).returning();
+    const [m] = await db.insert(medicines).values({ brandName: `Demo-${name}`, genericId: g!.id }).returning();
+    set({ genericId: g!.id, medicineId: m!.id });
+  }
+  docA = (await call("POST", "/auth/staff/login", undefined, { phone: "01700000101", password: "pw" })).body.token;
+  docB = (await call("POST", "/auth/staff/login", undefined, { phone: "01700000102", password: "pw" })).body.token;
+  expect(a && b && docA && docB).toBeTruthy();
+});
+afterAll(async () => { await app.close(); await sql.end(); });
+
+describe("prescription flow", () => {
+  const patientId = randomUUID();
+
+  it("the number the doctor types becomes the patient's account", async () => {
+    const r = await call("POST", "/patients", docA, { id: patientId, phone: PHONE, name: "Karim Uddin", gender: "male", ageYears: 40 });
+    expect(r.status).toBe(200);
+    const look = await call("GET", `/patients/lookup?phone=${PHONE}`, docB);
+    expect(look.body.profiles).toHaveLength(1);
+    expect(look.body.profiles[0].name).toBe("Karim Uddin");
+  });
+
+  it("blocks a medicine the patient is allergic to, any brand of the same generic", async () => {
+    await call("POST", `/patients/${patientId}/allergies`, docA, { id: randomUUID(), genericId: amox.genericId, reaction: "Rash", severity: "severe" });
+    const bad = await call("POST", "/prescriptions", docA, rx(patientId, [item(para), item(amox)]));
+    expect(bad.status).toBe(409);
+    expect(bad.body.error.code).toBe("ALLERGY_CONFLICT");
+    const ok = await call("POST", "/prescriptions", docA, rx(patientId, [item(para), item(amox, { allergyOverrideReason: "Tested, no reaction now" })]));
+    expect(ok.status).toBe(201);
+  });
+
+  it("sync push is idempotent", async () => {
+    const p = rx(patientId, [item(para)]);
+    const push = { deviceId: randomUUID(), changes: [{ type: "prescription", data: p }] };
+    expect((await call("POST", "/sync/push", docB, push)).body.results[0].status).toBe("ok");
+    expect((await call("POST", "/sync/push", docB, push)).body.results[0].status).toBe("ok");
+    const count = await db.execute(dsql`select count(*)::int as n from prescriptions where id = ${p.id}`);
+    expect((count as unknown as { n: number }[])[0]!.n).toBe(1);
+  });
+
+  it("another doctor sees allergies, but other doctors' prescriptions only after the patient's OTP", async () => {
+    const before = await call("GET", `/patients/${patientId}/summary`, docB);
+    expect(before.body.allergies).toHaveLength(1);
+    expect(before.body.fullHistory).toBe(false);
+    expect(before.body.prescriptions).toHaveLength(1);        // only Dr B's own
+    expect(before.body.hiddenPrescriptions).toBe(1);          // Dr A's is hidden
+
+    const otp = await call("POST", "/access/request-otp", docB, { patientId });
+    expect((await call("POST", "/access/verify", docB, { patientId, code: "000000" === otp.body.devCode ? "111111" : "000000" })).status).toBe(400);
+    expect((await call("POST", "/access/verify", docB, { patientId, code: otp.body.devCode })).status).toBe(200);
+
+    const after = await call("GET", `/patients/${patientId}/summary`, docB);
+    expect(after.body.fullHistory).toBe(true);
+    expect(after.body.prescriptions).toHaveLength(2);
+  });
+
+  it("patient logs in with OTP and sees every doctor's prescriptions", async () => {
+    const otp = await call("POST", "/auth/patient/otp", undefined, { phone: PHONE });
+    const noId = await call("POST", "/auth/patient/verify", undefined, { phone: PHONE, code: otp.body.devCode });
+    expect(noId.body.error.code).toBe("IDENTITY_REQUIRED");      // first login asks who they are
+
+    const otp2 = await call("POST", "/auth/patient/otp", undefined, { phone: PHONE });
+    const wrong = await call("POST", "/auth/patient/verify", undefined, { phone: PHONE, code: otp2.body.devCode, name: "Someone", birthYear: 1990 });
+    expect(wrong.body.error.code).toBe("IDENTITY_MISMATCH");
+
+    const otp3 = await call("POST", "/auth/patient/otp", undefined, { phone: PHONE });
+    const login = await call("POST", "/auth/patient/verify", undefined, { phone: PHONE, code: otp3.body.devCode, name: "karim", birthYear: new Date().getFullYear() - 40 });
+    expect(login.body).toHaveProperty("token");
+
+    const profiles = await call("GET", "/me/profiles", login.body.token);
+    const list = await call("GET", `/me/profiles/${profiles.body.profiles[0].id}/prescriptions`, login.body.token);
+    expect(list.body.prescriptions).toHaveLength(2);
+    expect(list.body.prescriptions[0].items[0].instructionBn).toContain("সকালে");
+    const log = await call("GET", "/me/access-log", login.body.token);
+    expect(log.body.entries.some((e: { action: string }) => e.action === "grant.otp")).toBe(true);
+
+    expect((await call("POST", "/auth/patient/otp", undefined, { phone: PHONE })).status).toBe(429);  // 3 per 10 min
+  });
+
+  it("a patient token cannot read another account's profile", async () => {
+    const other = "01911" + String(Math.floor(Math.random() * 1e6)).padStart(6, "0");
+    const otp = await call("POST", "/auth/patient/otp", undefined, { phone: other });
+    const t = (await call("POST", "/auth/patient/verify", undefined, { phone: other, code: otp.body.devCode })).body.token;
+    expect((await call("GET", `/me/profiles/${patientId}/prescriptions`, t)).status).toBe(404);
+    expect((await call("GET", `/patients/${patientId}/summary`, t)).status).toBe(403);
+  });
+
+  it("pull returns the doctor's data with a cursor and pages without gaps", async () => {
+    const p1 = await call("GET", "/sync/pull?after=0&limit=1", docA);
+    expect(p1.body).toHaveProperty("hasMore", true);
+    let after = p1.body.nextAfter, rounds = 0, rxCount = p1.body.prescriptions.length, gen = p1.body.generics.length;
+    for (let more = p1.body.hasMore; more && rounds < 50; rounds++) {
+      const p = await call("GET", `/sync/pull?after=${after}&limit=1`, docA);
+      rxCount += p.body.prescriptions.length; gen += p.body.generics.length;
+      after = p.body.nextAfter; more = p.body.hasMore;
+    }
+    expect(rxCount).toBe(1);   // Dr A's one prescription
+    expect(gen).toBe(2);
+    const empty = await call("GET", `/sync/pull?after=${after}`, docA);
+    expect(empty.body.prescriptions).toHaveLength(0);
+  });
+});

@@ -8,7 +8,8 @@
  * - Every row that desktops sync carries server_seq (a global, increasing number) so a device pulls "everything after N".
  * - Ids are UUIDs created on the device, so offline records keep their id after sync.
  */
-import { pgTable, pgEnum, uuid, text, timestamp, date, integer, boolean, jsonb, bigserial, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { pgTable, pgEnum, pgSequence, bigint, uuid, text, timestamp, date, integer, boolean, jsonb, bigserial, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
 
 export const staffRole = pgEnum("staff_role", ["doctor", "assistant", "clinic_admin", "super_admin"]);
 export const gender = pgEnum("gender", ["male", "female", "other"]);
@@ -19,7 +20,9 @@ export const otpPurpose = pgEnum("otp_purpose", ["patient_login", "record_access
 export const grantVia = pgEnum("grant_via", ["otp", "qr", "emergency"]);
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
-const seq = () => bigserial("server_seq", { mode: "number" }).notNull();
+/** One global sequence for every synced table. Writers take a lock (see lib/syncLock.ts), so seq order = commit order and a cursor never skips a row. */
+export const syncSeq = pgSequence("sync_seq");
+const seq = () => bigint("server_seq", { mode: "number" }).notNull().default(sql`nextval('sync_seq')`);
 
 // ---------- Organisation & staff ----------
 export const clinics = pgTable("clinics", {
@@ -107,6 +110,7 @@ export const generics = pgTable("generics", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   atcCode: text("atc_code"),
+  serverSeq: seq(),
 }, (t) => [uniqueIndex("generic_name_uq").on(t.name)]);
 
 export const medicines = pgTable("medicines", {

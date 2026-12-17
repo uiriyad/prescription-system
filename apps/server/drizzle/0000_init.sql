@@ -5,6 +5,7 @@ CREATE TYPE "public"."otp_purpose" AS ENUM('patient_login', 'record_access');-->
 CREATE TYPE "public"."severity" AS ENUM('mild', 'moderate', 'severe');--> statement-breakpoint
 CREATE TYPE "public"."staff_role" AS ENUM('doctor', 'assistant', 'clinic_admin', 'super_admin');--> statement-breakpoint
 CREATE TYPE "public"."timing" AS ENUM('before_food', 'after_food', 'any');--> statement-breakpoint
+CREATE SEQUENCE "public"."sync_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1;--> statement-breakpoint
 CREATE TABLE "access_grants" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"account_id" uuid NOT NULL,
@@ -22,7 +23,7 @@ CREATE TABLE "allergies" (
 	"reaction" text NOT NULL,
 	"severity" "severity" NOT NULL,
 	"recorded_by" uuid,
-	"server_seq" bigserial NOT NULL,
+	"server_seq" bigint DEFAULT nextval('sync_seq') NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -59,7 +60,7 @@ CREATE TABLE "conditions" (
 	"name" text NOT NULL,
 	"since" date,
 	"recorded_by" uuid,
-	"server_seq" bigserial NOT NULL,
+	"server_seq" bigint DEFAULT nextval('sync_seq') NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -92,7 +93,7 @@ CREATE TABLE "documents" (
 	"report_date" date,
 	"uploaded_by_staff_id" uuid,
 	"uploaded_by_patient" boolean DEFAULT false NOT NULL,
-	"server_seq" bigserial NOT NULL,
+	"server_seq" bigint DEFAULT nextval('sync_seq') NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -105,7 +106,8 @@ CREATE TABLE "favorite_medicines" (
 CREATE TABLE "generics" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"name" text NOT NULL,
-	"atc_code" text
+	"atc_code" text,
+	"server_seq" bigint DEFAULT nextval('sync_seq') NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "medicines" (
@@ -116,7 +118,7 @@ CREATE TABLE "medicines" (
 	"form" text,
 	"manufacturer" text,
 	"active" boolean DEFAULT true NOT NULL,
-	"server_seq" bigserial NOT NULL
+	"server_seq" bigint DEFAULT nextval('sync_seq') NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "otp_codes" (
@@ -139,7 +141,7 @@ CREATE TABLE "patients" (
 	"date_of_birth" date,
 	"age_years" integer,
 	"created_by_staff_id" uuid,
-	"server_seq" bigserial NOT NULL,
+	"server_seq" bigint DEFAULT nextval('sync_seq') NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -178,7 +180,7 @@ CREATE TABLE "prescriptions" (
 	"follow_up_date" date,
 	"client_created_at" timestamp with time zone NOT NULL,
 	"device_id" uuid,
-	"server_seq" bigserial NOT NULL,
+	"server_seq" bigint DEFAULT nextval('sync_seq') NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -202,7 +204,7 @@ CREATE TABLE "templates" (
 	"diagnosis" text,
 	"advice" text,
 	"items" jsonb DEFAULT '[]'::jsonb NOT NULL,
-	"server_seq" bigserial NOT NULL
+	"server_seq" bigint DEFAULT nextval('sync_seq') NOT NULL
 );
 --> statement-breakpoint
 ALTER TABLE "access_grants" ADD CONSTRAINT "access_grants_account_id_phone_accounts_id_fk" FOREIGN KEY ("account_id") REFERENCES "public"."phone_accounts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
