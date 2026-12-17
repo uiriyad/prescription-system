@@ -15,7 +15,7 @@ import { hashPassword } from "../src/lib/password.js";
 
 let app: FastifyInstance;
 let docA = "", docB = "";
-let para = { genericId: "", medicineId: "" }, amox = { genericId: "", medicineId: "" };
+let para = { genericId: "", medicineId: "" }, amox = { genericId: "", medicineId: "" }, amoclav = { genericId: "", medicineId: "" };
 const PHONE = "01811" + String(Math.floor(Math.random() * 1e6)).padStart(6, "0");
 
 async function call(method: "GET" | "POST", url: string, token?: string, body?: unknown) {
@@ -39,6 +39,10 @@ beforeAll(async () => {
     const [m] = await db.insert(medicines).values({ brandName: `Demo-${name}`, genericId: g!.id }).returning();
     set({ genericId: g!.id, medicineId: m!.id });
   }
+  const [clav] = await db.insert(generics).values({ name: "Clavulanic Acid" }).returning();
+  const [combo] = await db.insert(generics).values({ name: "Amoxicillin + Clavulanic Acid", components: [amox.genericId, clav!.id] }).returning();
+  const [comboMed] = await db.insert(medicines).values({ brandName: "Demo-Amoclav", genericId: combo!.id }).returning();
+  amoclav = { genericId: combo!.id, medicineId: comboMed!.id };
   docA = (await call("POST", "/auth/staff/login", undefined, { phone: "01700000101", password: "pw" })).body.token;
   docB = (await call("POST", "/auth/staff/login", undefined, { phone: "01700000102", password: "pw" })).body.token;
   expect(a && b && docA && docB).toBeTruthy();
@@ -61,6 +65,8 @@ describe("prescription flow", () => {
     const bad = await call("POST", "/prescriptions", docA, rx(patientId, [item(para), item(amox)]));
     expect(bad.status).toBe(409);
     expect(bad.body.error.code).toBe("ALLERGY_CONFLICT");
+    const combo = await call("POST", "/prescriptions", docA, rx(patientId, [item(amoclav)]));
+    expect(combo.status).toBe(409);   // combination containing the allergen is caught too
     const ok = await call("POST", "/prescriptions", docA, rx(patientId, [item(para), item(amox, { allergyOverrideReason: "Tested, no reaction now" })]));
     expect(ok.status).toBe(201);
   });
@@ -133,7 +139,7 @@ describe("prescription flow", () => {
       after = p.body.nextAfter; more = p.body.hasMore;
     }
     expect(rxCount).toBe(1);   // Dr A's one prescription
-    expect(gen).toBe(2);
+    expect(gen).toBe(4);
     const empty = await call("GET", `/sync/pull?after=${after}`, docA);
     expect(empty.body.prescriptions).toHaveLength(0);
   });

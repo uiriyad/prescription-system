@@ -48,7 +48,7 @@ export default async function syncRoutes(app: FastifyInstance) {
    * server_seq so the next pull continues without gaps.
    */
   app.get("/sync/pull", pre, async (req) => {
-    const q = z.object({ after: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(1000).default(500), deviceId: z.string().uuid().optional() }).parse(req.query);
+    const q = z.object({ after: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(5000).default(500), deviceId: z.string().uuid().optional() }).parse(req.query);
     const user = staff(req);
     const team = await teamIds(db, user);
     const seen = sql`select patient_id from ${prescriptions} where ${inArray(prescriptions.doctorId, team)}`;

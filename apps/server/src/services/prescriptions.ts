@@ -21,11 +21,18 @@ export async function allergyAlerts(db: Db, patientId: string, items: { genericI
   const list = await patientAllergies(db, patientId);
   if (!list.length) return [];
   const ids = [...new Set(items.map((i) => i.genericId))];
-  const names = new Map((await db.select().from(generics).where(inArray(generics.id, ids))).map((g) => [g.id, g.name]));
+  const rows = await db.select().from(generics).where(inArray(generics.id, ids));
+  const byId = new Map(rows.map((g) => [g.id, g]));
+  // A combination product is checked against each of its ingredients too.
+  const expanded = items.flatMap((i) => [i.genericId, ...(byId.get(i.genericId)?.components ?? [])]
+    .map((gid) => ({ genericId: gid, genericName: byId.get(i.genericId)?.name ?? "", brandName: i.brandText, itemGeneric: i.genericId })));
   return checkAllergies(
-    items.map((i) => ({ genericId: i.genericId, genericName: names.get(i.genericId) ?? "", brandName: i.brandText })),
+    expanded,
     list.map((a) => ({ ...a, recordedAt: a.recordedAt.toISOString() })),
-  ).map((a) => ({ ...a, overridden: !!items.find((i) => i.genericId === a.item.genericId)?.allergyOverrideReason }));
+  ).map((a) => {
+    const itemGeneric = (a.item as { itemGeneric?: string }).itemGeneric ?? a.item.genericId;
+    return { ...a, item: { ...a.item, genericId: itemGeneric }, overridden: !!items.find((i) => i.genericId === itemGeneric)?.allergyOverrideReason };
+  });
 }
 
 /**

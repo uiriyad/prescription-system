@@ -12,7 +12,7 @@ export function printPrescription(rx: Prescription, p: Patient, doctorName: stri
   setTimeout(() => { window.print(); root.unmount(); }, 150);
 }
 
-function RxPrint({ rx, p, doctorName }: { rx: Prescription; p: Patient; doctorName: string }) {
+export function RxPrint({ rx, p, doctorName }: { rx: Prescription; p: Patient; doctorName: string }) {
   const v = rx.vitals;
   return (
     <div className="rx-print">
@@ -29,7 +29,7 @@ function RxPrint({ rx, p, doctorName }: { rx: Prescription; p: Patient; doctorNa
           {rx.complaints && <><h4>Complaints</h4><div>{rx.complaints}</div></>}
           {Object.keys(v).length > 0 && <><h4>Examination</h4>
             {v.bpSystolic && <div>BP: {v.bpSystolic}/{v.bpDiastolic ?? "?"} mmHg</div>}
-            {v.pulse && <div>Pulse: {v.pulse}/min</div>}{v.weightKg && <div>Weight: {v.weightKg} kg</div>}{v.tempF && <div>Temp: {v.tempF} °F</div>}</>}
+            {v.pulse && <div>Pulse: {v.pulse}/min</div>}{v.spo2 && <div>SpO₂: {v.spo2}%</div>}{v.weightKg && <div>Weight: {v.weightKg} kg</div>}{v.tempF && <div>Temp: {v.tempF} °F</div>}</>}
           {rx.diagnosis && <><h4>Diagnosis</h4><div>{rx.diagnosis}</div></>}
           {rx.tests.length > 0 && <><h4>Tests</h4><ul style={{ paddingLeft: 16 }}>{rx.tests.map((t) => <li key={t}>{t}</li>)}</ul></>}
         </div>
@@ -39,7 +39,7 @@ function RxPrint({ rx, p, doctorName }: { rx: Prescription; p: Patient; doctorNa
             const d = parseDose(i.dose);
             return <li key={i.id}><b>{i.brandText}</b> <span style={{ color: "#555" }}>({i.genericName})</span><br /><span className="bn">{i.dose} — {d ? doseInstructionBn(d, i.timing, i.durationDays) : ""}</span></li>;
           })}</ol>
-          {rx.advice && <><h4>Advice</h4><div className="bn">{rx.advice}</div></>}
+          {rx.advice && <><h4>Advice</h4><ul className="bn" style={{ paddingLeft: 16, margin: 0 }}>{rx.advice.split("\n").filter(Boolean).map((a) => <li key={a}>{a}</li>)}</ul></>}
           {rx.followUpDate && <><h4>Follow-up</h4><div>{new Date(rx.followUpDate).toLocaleDateString("en-GB")}</div></>}
         </div>
       </div>

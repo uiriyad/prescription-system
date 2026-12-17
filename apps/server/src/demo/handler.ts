@@ -11,6 +11,7 @@ import * as schema from "../db/schema.js";
 import type { Db } from "../db/client.js";
 
 process.env.OTP_ECHO ??= "true"; // demo shows the OTP on screen instead of sending SMS
+process.env.MEDICINES_FILE ??= new URL("./dgda-medicines.json.gz", import.meta.url).pathname;
 
 let ready: Promise<(req: IncomingMessage, res: ServerResponse) => void> | undefined;
 

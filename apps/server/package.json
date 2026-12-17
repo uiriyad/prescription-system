@@ -10,7 +10,8 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:import-medicines": "tsx src/db/import-medicines.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

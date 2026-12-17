@@ -37,6 +37,7 @@ export const Vitals = z.object({
   pulse: z.number().int().optional(),
   weightKg: z.number().optional(),
   tempF: z.number().optional(),
+  spo2: z.number().optional(),
 }).partial();
 
 export const PrescriptionInput = z.object({

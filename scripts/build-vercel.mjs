@@ -26,6 +26,7 @@ await build({
   banner: { js: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);" },
 });
 cpSync("apps/server/drizzle", join(fn, "drizzle"), { recursive: true });
+cpSync("apps/server/data/dgda-medicines.json.gz", join(fn, "dgda-medicines.json.gz"));
 const req = createRequire(join(root, "apps/server/package.json"));
 const pgliteDir = dirname(dirname(req.resolve("@electric-sql/pglite")));
 cpSync(pgliteDir, join(fn, "node_modules/@electric-sql/pglite"), { recursive: true, dereference: true });

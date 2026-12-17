@@ -1,36 +1,51 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { doseInstructionBn, parseDose } from "@rx/shared";
+import { doseInstructionBn, parseDose, searchTests } from "@rx/shared";
 import { allergyAlertsFor, emptyDraft, savePrescription, uuid, type Draft } from "../lib/actions";
 import { useApp } from "../lib/context";
-import type { Item, Prescription, Timing } from "../lib/types";
-import { MedicineSearch } from "./MedicineSearch";
-import { ageText } from "./PatientPanel";
-import { printPrescription } from "./PrintView";
+import { habits } from "../lib/habits";
+import { parseQuick } from "../lib/quick";
+import type { Item, Timing } from "../lib/types";
+import { ChipField } from "./ChipField";
+import { printPrescription, RxPrint } from "./PrintView";
 
 const DOSES = ["1+0+1", "1+1+1", "1+0+0", "0+0+1", "0+1+0", "½+0+½"];
-const FOLLOW = [7, 15, 30];
-const VITALS: [key: string, label: string][] = [["bpSystolic", "BP sys"], ["bpDiastolic", "BP dia"], ["pulse", "Pulse"], ["weightKg", "Weight kg"], ["tempF", "Temp °F"]];
+const DAYS: (number | null)[] = [3, 5, 7, 14, 30, null];
+const FOLLOW = [3, 7, 15, 30];
+const VITALS: [key: string, label: string, unit: string][] = [["bpSystolic", "BP", "sys"], ["bpDiastolic", "", "dia"], ["pulse", "Pulse", "/min"], ["weightKg", "Wt", "kg"], ["tempF", "Temp", "°F"], ["spo2", "SpO₂", "%"]];
+const ADVICE_BN = [
+  "প্রচুর পানি পান করবেন", "পর্যাপ্ত বিশ্রাম নিবেন", "তৈলাক্ত ও ভাজা খাবার এড়িয়ে চলবেন", "ধূমপান বর্জন করবেন",
+  "প্রতিদিন ৩০ মিনিট হাঁটবেন", "লবণ কম খাবেন", "মিষ্টি ও চিনি এড়িয়ে চলবেন", "সময়মতো খাবার খাবেন",
+  "ঠান্ডা খাবার এড়িয়ে চলবেন", "ওষুধের কোর্স সম্পূর্ণ করবেন", "জ্বর ১০২°F এর বেশি হলে দ্রুত যোগাযোগ করবেন",
+];
+
+/** Split and join helpers: the record keeps plain text; the screen edits chips. */
+const toChips = (s: string, sep: RegExp) => s.split(sep).map((x) => x.trim()).filter(Boolean);
+type UiDraft = Omit<Draft, "complaints" | "diagnosis" | "advice"> & { complaints: string[]; diagnosis: string[]; advice: string[] };
+const fromDraft = (d: Draft): UiDraft => ({ ...d, complaints: toChips(d.complaints, /[,\n]/), diagnosis: toChips(d.diagnosis, /[,\n]/), advice: toChips(d.advice, /\n/) });
+const toDraft = (d: UiDraft): Draft => ({ ...d, complaints: d.complaints.join(", "), diagnosis: d.diagnosis.join(", "), advice: d.advice.join("\n") });
 
 export function RxPad({ patientId, initial }: { patientId: string; initial?: Draft }) {
   const { store, sync } = useApp();
   const patient = store.get("patients", patientId)!;
-  const [d, setD] = useState<Draft>(initial ?? emptyDraft());
-  const [testText, setTestText] = useState((initial?.tests ?? []).join(", "));
+  const [d, setD] = useState<UiDraft>(fromDraft(initial ?? emptyDraft()));
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const addRef = useRef<HTMLInputElement>(null);
+  const h = useMemo(() => habits(store), [store.list("prescriptions").length]);
   const allergies = store.allergiesOf(patientId);
-  const allergicGenerics = useMemo(() => new Set(allergies.map((a) => a.genericId)), [allergies.length]);
+  const draft = toDraft(d);
   const alerts = allergyAlertsFor(store, patientId, d.items);
+  const dupes = duplicateGenerics(d.items, (id) => store.genericParts(id));
+  const needsReason = alerts.filter((a) => !d.items.find((i) => i.genericId === a.item.genericId)?.allergyOverrideReason?.trim()).length;
 
   const save = async (print: boolean) => {
     setError("");
     try {
-      const rx = await savePrescription(store, patientId, { ...d, tests: testText.split(",").map((t) => t.trim()).filter(Boolean) });
+      const rx = await savePrescription(store, patientId, draft);
       void sync.run();
       if (print) printPrescription(rx, patient, store.meta.session?.user.name ?? "");
-      setD(emptyDraft()); setTestText("");
-      setToast("Saved. It will appear in the patient's account" + (sync.state.online ? "." : " when the internet is back."));
+      setD(fromDraft(emptyDraft()));
+      setToast("Saved to " + patient.phone.replace("+88", "") + (sync.state.online ? "" : " · will upload when online"));
       setTimeout(() => setToast(""), 3500);
     } catch (e) { setError((e as Error).message); }
   };
@@ -45,91 +60,156 @@ export function RxPad({ patientId, initial }: { patientId: string; initial?: Dra
   });
 
   const setItem = (id: string, patch: Partial<Item>) => setD((x) => ({ ...x, items: x.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
+  const fromHistory = (list: string[]) => (q: string) => list.filter((x) => x.toLowerCase().includes(q.toLowerCase())).map((label) => ({ label, hint: "used before" }));
 
   return (
-    <div className="pad">
-      <div className="pt-strip">
-        <h2>{patient.name}</h2>
-        <span className="muted">{ageText(patient)} · {patient.gender} · {patient.phone.replace("+88", "")}</span>
-      </div>
-      {allergies.length > 0 && (
-        <div className="alert">⚠ Do not give: {allergies.map((a) => <span key={a.id}><strong>{a.genericName}</strong> ({a.reaction}, {a.severity}) </span>)}</div>
-      )}
+    <div className="composer">
+      <div className="compose-main">
+        {allergies.length > 0 && <div className="alert">⚠ Do not give: {allergies.map((a) => <span key={a.id}><strong>{a.genericName}</strong> ({a.reaction}) </span>)}</div>}
 
-      <div className="card stack">
-        <label>Complaints<textarea rows={2} value={d.complaints} onChange={(e) => setD({ ...d, complaints: e.target.value })} /></label>
-        <div className="vitals">
-          {VITALS.map(([k, l]) => (
-            <label key={k}>{l}<input inputMode="decimal" value={d.vitals[k] ?? ""} onChange={(e) => {
-              const v = e.target.value; const vitals = { ...d.vitals };
-              if (v === "" || Number.isNaN(Number(v))) delete vitals[k]; else vitals[k] = Number(v);
-              setD({ ...d, vitals });
-            }} /></label>
-          ))}
-        </div>
-        <label>Diagnosis<input value={d.diagnosis} onChange={(e) => setD({ ...d, diagnosis: e.target.value })} /></label>
-      </div>
+        <section className="block">
+          <ChipField label="Complaints" values={d.complaints} onChange={(v) => setD({ ...d, complaints: v })} suggest={fromHistory(h.complaints)} placeholder="Fever 3 days, cough…" />
+          <div className="vitals-row">
+            {VITALS.map(([k, l, unit]) => (
+              <label key={k} className="vital">{l || "\u00a0"}
+                <span className="vinput"><input inputMode="decimal" aria-label={`${l || "BP"} ${unit}`} value={d.vitals[k] ?? ""} onChange={(e) => {
+                  const v = e.target.value; const vitals = { ...d.vitals };
+                  if (v === "" || Number.isNaN(Number(v))) delete vitals[k]; else vitals[k] = Number(v);
+                  setD({ ...d, vitals });
+                }} /><em>{unit}</em></span>
+              </label>
+            ))}
+          </div>
+          <ChipField label="Diagnosis" values={d.diagnosis} onChange={(v) => setD({ ...d, diagnosis: v })} suggest={fromHistory(h.diagnosis)} placeholder="Diagnosis" />
+        </section>
 
-      <div className="stack">
-        <div className="section-title" style={{ margin: 0 }}>℞ Medicines</div>
-        {d.items.map((it) => {
-          const hit = alerts.find((a) => a.item.genericId === it.genericId);
-          const parsed = parseDose(it.dose);
-          return (
-            <div key={it.id} className={"med" + (hit ? " allergic" : "")}>
-              <div>
-                <div className="name">{it.brandText}</div>
-                <div className="small muted">{it.genericName}</div>
-                {parsed && <div className="small bn" style={{ marginTop: 4 }}>{doseInstructionBn(parsed, it.timing, it.durationDays)}</div>}
-                {hit && (
-                  <div style={{ marginTop: 6 }}>
-                    <div className="small" style={{ color: "var(--c-alert)", fontWeight: 600 }}>Allergy: {hit.allergy.reaction} ({hit.allergy.severity}). Remove, or give a reason:</div>
-                    <input placeholder="Reason to give it anyway" value={it.allergyOverrideReason ?? ""} onChange={(e) => setItem(it.id, { allergyOverrideReason: e.target.value })} />
-                  </div>
-                )}
+        <section className="block meds">
+          <div className="block-head"><span className="rx-mark">℞</span><span className="muted small">Type brand or generic. Add the dose in the same line: <code>napa 1+0+1 5d</code></span></div>
+          <QuickAdd inputRef={addRef} usage={h.meds} allergic={new Set(allergies.flatMap((a) => [a.genericId]))} onAdd={(it) => setD((x) => ({ ...x, items: [...x.items, it] }))} />
+          {d.items.length === 0 && <div className="empty-meds muted small">No medicines yet. Your most used medicines rise to the top as you prescribe.</div>}
+          {d.items.map((it, n) => {
+            const hit = alerts.find((a) => a.item.genericId === it.genericId);
+            const dup = dupes.has(it.id);
+            const parsed = parseDose(it.dose);
+            const med = it.medicineId ? store.get("medicines", it.medicineId) : undefined;
+            return (
+              <div key={it.id} className={"med2" + (hit ? " allergic" : "")}>
+                <div className="m-no">{n + 1}</div>
+                <div className="m-name">
+                  <div><b>{it.brandText}</b> {med?.form && <span className="tag">{med.form}</span>}</div>
+                  <div className="small muted">{it.genericName}{med?.manufacturer ? ` · ${med.manufacturer}` : ""}</div>
+                  {parsed && <div className="small bn inst">{doseInstructionBn(parsed, it.timing, it.durationDays)}</div>}
+                  {dup && <div className="small warn">Same medicine (generic) twice in this prescription</div>}
+                  {hit && <div className="allergy-reason">
+                    <div className="small"><b>Allergy:</b> {hit.allergy.reaction} ({hit.allergy.severity}). Remove it, or write why you still give it:</div>
+                    <input placeholder="Reason" value={it.allergyOverrideReason ?? ""} onChange={(e) => setItem(it.id, { allergyOverrideReason: e.target.value })} />
+                  </div>}
+                </div>
+                <div className="m-dose">
+                  <input aria-label="Dose" value={it.dose} onChange={(e) => setItem(it.id, { dose: e.target.value })} className={parsed ? "" : "bad"} />
+                  <div className="chips">{DOSES.map((x) => <button key={x} className={"chip" + (it.dose === x ? " on" : "")} onClick={() => setItem(it.id, { dose: x })}>{x}</button>)}</div>
+                </div>
+                <div className="m-when">
+                  <div className="seg">{(["before_food", "after_food", "any"] as Timing[]).map((t) => (
+                    <button key={t} className={it.timing === t ? "on" : ""} onClick={() => setItem(it.id, { timing: t })}>{t === "before_food" ? "আগে" : t === "after_food" ? "পরে" : "যেকোনো"}</button>))}</div>
+                  <div className="chips">{DAYS.map((x) => <button key={String(x)} className={"chip" + (it.durationDays === x ? " on" : "")} onClick={() => setItem(it.id, { durationDays: x })}>{x == null ? "চলবে" : x === 30 ? "১ মাস" : `${x}d`}</button>)}</div>
+                </div>
+                <button className="btn small ghost" title="Remove" onClick={() => setD({ ...d, items: d.items.filter((i) => i.id !== it.id) })}>✕</button>
               </div>
-              <div>
-                <input value={it.dose} onChange={(e) => setItem(it.id, { dose: e.target.value })} style={parsed ? {} : { borderColor: "var(--c-alert)" }} />
-                <div className="chips">{DOSES.map((x) => <button key={x} className={"chip" + (it.dose === x ? " on" : "")} onClick={() => setItem(it.id, { dose: x })}>{x}</button>)}</div>
-              </div>
-              <div className="seg">
-                {(["before_food", "after_food", "any"] as Timing[]).map((t) => (
-                  <button key={t} className={it.timing === t ? "on" : ""} onClick={() => setItem(it.id, { timing: t })}>{t === "before_food" ? "Before" : t === "after_food" ? "After" : "Any"}</button>
-                ))}
-              </div>
-              <div>
-                <input inputMode="numeric" placeholder="Days" value={it.durationDays ?? ""} onChange={(e) => setItem(it.id, { durationDays: e.target.value ? Number(e.target.value.replace(/\D/g, "")) || null : null })} />
-                <div className="small muted">{it.durationDays ? "days" : "continue"}</div>
-              </div>
-              <button className="btn small ghost" title="Remove" onClick={() => setD({ ...d, items: d.items.filter((i) => i.id !== it.id) })}>✕</button>
-            </div>
-          );
-        })}
-        <MedicineSearch ref={addRef} allergicGenerics={allergicGenerics} onPick={(m) => setD((x) => ({
-          ...x, items: [...x.items, { id: uuid(), medicineId: m.id, genericId: m.genericId, genericName: m.genericName, brandText: [m.brandName, m.strength].filter(Boolean).join(" "), dose: "1+0+1", timing: "after_food", durationDays: 7 }],
-        }))} />
-      </div>
-
-      <div className="card stack">
-        <label>Tests (comma separated)<input value={testText} onChange={(e) => setTestText(e.target.value)} placeholder="CBC, RBS" /></label>
-        <label>Advice<textarea rows={2} className="bn" value={d.advice} onChange={(e) => setD({ ...d, advice: e.target.value })} /></label>
-        <div className="row">
-          <span className="small muted" style={{ fontWeight: 600 }}>Follow-up</span>
-          {FOLLOW.map((n) => {
-            const date = new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-            return <button key={n} className={"chip" + (d.followUpDate === date ? " on" : "")} onClick={() => setD({ ...d, followUpDate: d.followUpDate === date ? null : date })}>{n} days</button>;
+            );
           })}
-          <input type="date" style={{ width: 160 }} value={d.followUpDate ?? ""} onChange={(e) => setD({ ...d, followUpDate: e.target.value || null })} />
+        </section>
+
+        <section className="block">
+          <ChipField label="Tests" values={d.tests} onChange={(v) => setD({ ...d, tests: v })} placeholder="CBC, RBS, USG…"
+            suggest={(q) => [...h.tests.filter((x) => x.toLowerCase().startsWith(q.toLowerCase())).map((label) => ({ label, hint: "used before" })),
+              ...searchTests(q).map((t) => ({ label: t.name, hint: t.group }))]} />
+          <ChipField label="Advice" className="bn" values={d.advice} onChange={(v) => setD({ ...d, advice: v })} placeholder="পরামর্শ লিখুন বা বেছে নিন"
+            suggest={(q) => [...new Set([...h.advice, ...ADVICE_BN])].filter((x) => x.includes(q)).map((label) => ({ label }))} />
+          <div className="row follow">
+            <span className="cf-label">Follow-up</span>
+            {FOLLOW.map((n) => {
+              const date = new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+              return <button key={n} className={"chip" + (d.followUpDate === date ? " on" : "")} onClick={() => setD({ ...d, followUpDate: d.followUpDate === date ? null : date })}>{n} days</button>;
+            })}
+            <input type="date" aria-label="Follow-up date" style={{ width: 160 }} value={d.followUpDate ?? ""} onChange={(e) => setD({ ...d, followUpDate: e.target.value || null })} />
+          </div>
+        </section>
+
+        {error && <div className="alert">{error}</div>}
+        <div className="footer-bar">
+          <span className="grow small muted">{d.items.length} medicine{d.items.length === 1 ? "" : "s"}
+            {alerts.length ? <span className="tag red" style={{ marginLeft: 8 }}>{alerts.length} allergy alert</span> : <span className="tag green" style={{ marginLeft: 8 }}>No allergy alerts</span>}
+            {dupes.size > 0 && <span className="tag" style={{ marginLeft: 6 }}>duplicate</span>}</span>
+          <button className="btn" onClick={() => save(false)} disabled={needsReason > 0}>Save</button>
+          <button className="btn green" onClick={() => save(true)} disabled={needsReason > 0}>Save &amp; Print <span className="small">Ctrl+Enter</span></button>
         </div>
+        {toast && <div className="toast">{toast}</div>}
       </div>
 
-      {error && <div className="alert">{error}</div>}
-      <div className="footer-bar">
-        <button className="btn" onClick={() => save(false)}>Save</button>
-        <button className="btn green" onClick={() => save(true)}>Save &amp; Print <span className="small">(Ctrl+Enter)</span></button>
-      </div>
-      {toast && <div className="toast">{toast}</div>}
+      <aside className="preview" aria-label="Print preview">
+        <div className="section-title">Live preview · A4</div>
+        <div className="paper"><div className="paper-inner">
+          <RxPrint p={patient} doctorName={store.meta.session?.user.name ?? ""}
+            rx={{ ...draft, id: "preview", patientId, clientCreatedAt: new Date().toISOString() }} />
+        </div></div>
+      </aside>
     </div>
   );
 }
-export type { Prescription };
+
+function duplicateGenerics(items: Item[], parts: (id: string) => string[]) {
+  const seen = new Map<string, string>(); const dup = new Set<string>();
+  for (const i of items) for (const g of parts(i.genericId)) {
+    const other = seen.get(g);
+    if (other && other !== i.id) { dup.add(i.id); dup.add(other); } else seen.set(g, i.id);
+  }
+  return dup;
+}
+
+function QuickAdd({ inputRef, usage, allergic, onAdd }: { inputRef: React.RefObject<HTMLInputElement | null>; usage: Map<string, { count: number; dose: string; timing: Timing; days: number | null }>; allergic: Set<string>; onAdd: (i: Item) => void }) {
+  const { store } = useApp();
+  const [q, setQ] = useState("");
+  const [hl, setHl] = useState(0);
+  const quick = parseQuick(q);
+  const results = store.searchMedicines(quick.query, usage);
+  const pick = (m: (typeof results)[number]) => {
+    const habit = usage.get(m.id);
+    onAdd({
+      id: uuid(), medicineId: m.id, genericId: m.genericId, genericName: m.genericName,
+      brandText: [m.brandName, m.strength].filter(Boolean).join(" "),
+      dose: quick.dose ?? habit?.dose ?? "1+0+1", timing: quick.timing ?? habit?.timing ?? "after_food",
+      durationDays: quick.days !== undefined ? quick.days : habit ? habit.days : 7,
+    });
+    setQ(""); setHl(0);
+  };
+  const extras = [quick.dose, quick.days !== undefined ? (quick.days == null ? "continue" : `${quick.days} days`) : null, quick.timing && (quick.timing === "after_food" ? "after food" : "before food")].filter(Boolean);
+  return (
+    <div className="search quickadd">
+      <input ref={inputRef} value={q} placeholder="+ Add medicine (Ctrl+K)" onChange={(e) => { setQ(e.target.value); setHl(0); }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setHl((x) => Math.min(x + 1, results.length - 1)); }
+          if (e.key === "ArrowUp") { e.preventDefault(); setHl((x) => Math.max(x - 1, 0)); }
+          if (e.key === "Enter" && results[hl]) { e.preventDefault(); pick(results[hl]!); }
+          if (e.key === "Escape") setQ("");
+        }} />
+      {quick.query && (
+        <div className="dropdown wide">
+          {extras.length > 0 && <div className="small qa-hint">Will add with: {extras.join(" · ")}</div>}
+          {results.length === 0 && <div className="small muted" style={{ padding: 12 }}>No medicine found{store.list("medicines").length === 0 ? " (connect once to download the medicine list)" : ""}</div>}
+          {results.map((m, i) => {
+            const used = usage.get(m.id)?.count;
+            return (
+              <button key={m.id} className={i === hl ? "hl" : ""} onMouseEnter={() => setHl(i)} onMouseDown={(e) => { e.preventDefault(); pick(m); }}>
+                <span className="qa-form">{m.form ?? ""}</span>
+                <span className="grow"><b>{m.brandName}</b> <span>{m.strength}</span><br /><span className="small muted">{m.genericName}{m.manufacturer ? ` · ${m.manufacturer}` : ""}</span></span>
+                {used ? <span className="tag green">used {used}×</span> : null}
+                {store.genericParts(m.genericId).some((g) => allergic.has(g)) && <span className="tag red">Allergy</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

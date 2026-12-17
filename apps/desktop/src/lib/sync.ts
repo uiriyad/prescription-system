@@ -82,8 +82,8 @@ export class SyncEngine {
     const s = this.store.meta.session!;
     let after = this.store.meta.cursor ?? 0;
     for (let i = 0; i < 200; i++) {
-      const r = await api<PullResponse>(s.serverUrl, `/sync/pull?after=${after}&limit=500&deviceId=${s.deviceId}`, { token: s.token, timeoutMs: 60_000 });
-      await this.store.put("generics", r.generics.map((g) => ({ id: g.id, name: g.name })), { silent: true });
+      const r = await api<PullResponse>(s.serverUrl, `/sync/pull?after=${after}&limit=2000&deviceId=${s.deviceId}`, { token: s.token, timeoutMs: 60_000 });
+      await this.store.put("generics", r.generics.map((g) => ({ id: g.id, name: g.name, components: g.components ?? null })), { silent: true });
       await this.store.put("medicines", r.medicines, { silent: true });
       await this.store.put("patients", r.patients, { silent: true });
       await this.store.put("allergies", r.allergies, { silent: true });

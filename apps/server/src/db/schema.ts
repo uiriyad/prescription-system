@@ -110,19 +110,25 @@ export const generics = pgTable("generics", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   atcCode: text("atc_code"),
+  /** For a combination product: the ids of its single generics (so an allergy to one ingredient is caught). */
+  components: jsonb("components").$type<string[]>(),
   serverSeq: seq(),
 }, (t) => [uniqueIndex("generic_name_uq").on(t.name)]);
 
 export const medicines = pgTable("medicines", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** DGDA registry code from the national terminology server, e.g. "321-0036-067--seclo" (FHIR BDMedication.code) */
+  code: text("code"),
+  darNumber: text("dar_number"),
   brandName: text("brand_name").notNull(),
+  genericText: text("generic_text"),
   genericId: uuid("generic_id").notNull().references(() => generics.id),
   strength: text("strength"),
   form: text("form"),               // tablet, capsule, syrup...
   manufacturer: text("manufacturer"),
   active: boolean("active").notNull().default(true),
   serverSeq: seq(),
-}, (t) => [index("medicines_brand_idx").on(t.brandName), index("medicines_generic_idx").on(t.genericId)]);
+}, (t) => [index("medicines_brand_idx").on(t.brandName), index("medicines_generic_idx").on(t.genericId), uniqueIndex("medicines_code_uq").on(t.code)]);
 
 /** FHIR AllergyIntolerance: the do-not-give list, matched by generic */
 export const allergies = pgTable("allergies", {

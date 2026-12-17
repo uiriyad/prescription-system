@@ -29,7 +29,9 @@ export function allergyAlertsFor(store: Store, patientId: string, items: Pick<It
   const allergies = store.allergiesOf(patientId).map((a) => ({
     genericId: a.genericId, genericName: a.genericName ?? "", reaction: a.reaction, severity: a.severity, recordedAt: a.createdAt ?? "",
   }));
-  return checkAllergies(items.map((i) => ({ genericId: i.genericId, genericName: i.genericName, brandName: i.brandText })), allergies);
+  // A combination medicine is flagged if any of its ingredients is on the list.
+  const expanded = items.flatMap((i) => store.genericParts(i.genericId).map((g) => ({ genericId: g, genericName: i.genericName, brandName: i.brandText, itemGeneric: i.genericId })));
+  return checkAllergies(expanded, allergies).map((a) => ({ ...a, item: { ...a.item, genericId: (a.item as { itemGeneric?: string }).itemGeneric ?? a.item.genericId } }));
 }
 
 export interface Draft {

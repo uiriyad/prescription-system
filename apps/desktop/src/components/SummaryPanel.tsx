@@ -12,7 +12,8 @@ export function SummaryPanel({ patientId, onRepeat }: { patientId: string; onRep
   const visits = store.prescriptionsOf(patientId);
   const active = visits.flatMap((r) => r.items
     .filter((i) => i.durationDays == null || new Date(r.clientCreatedAt).getTime() + i.durationDays * 86_400_000 > Date.now())
-    .map((i) => ({ ...i, rxId: r.id })));
+    .map((i) => ({ ...i, rxId: r.id })))
+    .filter((i, n, all) => all.findIndex((x) => x.brandText === i.brandText) === n);
 
   return (
     <div className="stack">

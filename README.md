@@ -32,6 +32,17 @@ pnpm --filter @rx/desktop dev   # same doctor app in a browser (IndexedDB instea
 - Prescriptions are append-only and stored as rows, not files. PDFs are generated on demand.
 - Files (lab reports, photos) go to MinIO; the database keeps only the object key.
 
+## Medicine list
+The app ships with every human medicine registered with DGDA (38,643 products, 1,916 generics) from the DGHS
+national terminology server (`tr.ocl.dghs.gov.bd`, source `MoHFW/DGDA-Drugs`). Refresh it:
+```
+python3 scripts/dgda/fetch.py /tmp/concepts.json
+python3 scripts/dgda/build.py /tmp/concepts.json apps/server/data/dgda-medicines.json.gz
+pnpm --filter @rx/server db:import-medicines
+```
+Registration data belongs to DGDA; check reuse terms with DGDA/DGHS before a commercial launch.
+Diagnostic test suggestions come from a curated list in `packages/shared/src/data/tests.ts`.
+
 ## Tests
 Server tests run against a real PostgreSQL database (`TEST_DATABASE_URL`, default `postgres://rx:rx@localhost:5432/rx_test`; the test wipes it):
 ```

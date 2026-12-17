@@ -1,5 +1,6 @@
 import type { Kv } from "./kv";
 import type { Allergy, Generic, Medicine, OutboxEntry, Patient, Prescription, Session } from "./types";
+export type { Medicine };
 import { normalizeBdPhone } from "@rx/shared";
 
 type Cols = {
@@ -88,17 +89,41 @@ export class Store {
       .map((a) => ({ ...a, genericName: a.genericName ?? g.get(a.genericId)?.name ?? "Unknown" }));
   }
   genericName(id: string) { return this.maps.generics.get(id)?.name ?? ""; }
-  searchMedicines(q: string, favorites: string[] = []) {
-    const s = q.trim().toLowerCase();
-    if (!s) return [];
+  /**
+   * Brand or generic search. Words narrow the match ("napa 500" or "para syr").
+   * Medicines this doctor uses most come first.
+   */
+  searchMedicines(q: string, usage: Map<string, { count: number }> = new Map(), limit = 12) {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
     const g = this.maps.generics;
-    const fav = new Set(favorites);
-    return this.list("medicines")
-      .filter((m) => m.active !== false && (m.brandName.toLowerCase().startsWith(s) || (g.get(m.genericId)?.name.toLowerCase().startsWith(s) ?? false)))
-      .map((m) => ({ ...m, genericName: g.get(m.genericId)?.name ?? "" }))
-      .sort((a, b) => Number(fav.has(b.id)) - Number(fav.has(a.id)) || a.brandName.localeCompare(b.brandName))
-      .slice(0, 12);
+    const [first, ...more] = words;
+    const out: (Medicine & { genericName: string; rank: number })[] = [];
+    for (const m of this.maps.medicines.values()) {
+      if (m.active === false) continue;
+      const brand = m.brandName.toLowerCase();
+      const gen = (g.get(m.genericId)?.name ?? "").toLowerCase();
+      let rank: number;
+      if (brand.startsWith(first!)) rank = 0;
+      else if (gen.startsWith(first!)) rank = 2;
+      else if (first!.length >= 3 && (brand.includes(first!) || gen.includes(first!))) rank = 3;
+      else continue;
+      const hay = `${brand} ${gen} ${m.strength ?? ""} ${m.form ?? ""} ${m.manufacturer ?? ""}`.toLowerCase();
+      if (!more.every((w) => hay.includes(w))) continue;
+      const used = usage.get(m.id)?.count ?? 0;
+      if (used) rank -= 1 + Math.min(used, 20) / 20;
+      // Tablets and capsules are what doctors write most; other forms follow.
+      if (!/tablet|capsule/i.test(m.form ?? "")) rank += 0.3;
+      if (/suspended/i.test(m.manufacturer ?? "")) rank += 1;
+      out.push({ ...m, genericName: g.get(m.genericId)?.name ?? "", rank });
+    }
+    // The registry lists some products more than once (several DAR numbers): show each once.
+    const seen = new Set<string>();
+    const unique = out.filter((m) => { const k = `${m.brandName}|${m.strength}|${m.form}|${m.manufacturer}`.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+    return unique.sort((a, b) => a.rank - b.rank || a.brandName.length - b.brandName.length || a.brandName.localeCompare(b.brandName)).slice(0, limit);
   }
+  /** Generic ids an item stands for: itself plus, for a combination, each ingredient. */
+  genericParts(id: string) { return [id, ...(this.maps.generics.get(id)?.components ?? [])]; }
   pendingCount() { return this.list("outbox").length; }
   failed() { return this.list("outbox").filter((o) => o.lastError); }
 }

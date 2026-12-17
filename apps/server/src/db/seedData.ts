@@ -5,6 +5,7 @@ import { hashPassword } from "../lib/password.js";
 import { assistantDoctors, clinics, doctorProfiles, generics, medicines, staffUsers } from "./schema.js";
 import { addAllergy, upsertPatient } from "../services/patients.js";
 import { savePrescription } from "../services/prescriptions.js";
+import { importMedicines } from "./importMedicines.js";
 
 const sample: Array<[generic: string, brands: Array<[string, string, string]>]> = [
   ["Paracetamol", [["Demo-Para", "500 mg", "tablet"], ["Demo-Para Syrup", "120 mg/5 ml", "syrup"]]],
@@ -38,8 +39,10 @@ export async function seedBase(db: Db) {
     if (s.role === "doctor") await db.insert(doctorProfiles).values({ userId: u!.id, bmdcNo: s.bmdc!, specialty: s.specialty, degrees: "MBBS" }).onConflictDoNothing();
   }
   await db.insert(assistantDoctors).values({ assistantId: ids["+8801700000003"]!, doctorId: ids["+8801700000001"]! }).onConflictDoNothing();
+  // The full DGDA list when the data file is there; otherwise a few placeholder medicines.
+  const imported = await importMedicines(db);
   const already = await db.select().from(medicines).limit(1);
-  for (const [genericName, brands] of already.length ? [] : sample) {
+  for (const [genericName, brands] of imported.medicines || already.length ? [] : sample) {
     const [g] = await db.insert(generics).values({ name: genericName })
       .onConflictDoUpdate({ target: generics.name, set: { name: genericName } }).returning();
     for (const [brandName, strength, form] of brands) {
@@ -52,11 +55,17 @@ export async function seedBase(db: Db) {
 /** Extra sample patients with history, for the online demo. */
 export async function seedDemoPatients(db: Db, ids: Record<string, string>) {
   const g = new Map((await db.select().from(generics)).map((x) => [x.name, x.id]));
-  const m = new Map((await db.select().from(medicines)).map((x) => [x.genericId, x.id]));
+  // A typical tablet brand for each generic (first alphabetically) so the demo shows real names.
+  const m = new Map<string, { id: string; brand: string }>();
+  for (const x of await db.select().from(medicines).orderBy(medicines.brandName)) {
+    if (!m.has(x.genericId) && (x.form ?? "").toLowerCase().includes("tablet") || (!m.has(x.genericId) && (x.form ?? "").toLowerCase().includes("capsule")))
+      m.set(x.genericId, { id: x.id, brand: [x.brandName, x.strength].filter(Boolean).join(" ") });
+  }
   const drA = ids["+8801700000001"]!, drB = ids["+8801700000002"]!;
-  const item = (generic: string, brand: string, dose: string, days: number | null) => ({
-    id: crypto.randomUUID(), medicineId: m.get(g.get(generic)!) ?? null, genericId: g.get(generic)!, brandText: brand, dose, timing: "after_food" as const, durationDays: days,
-  });
+  const item = (generic: string, fallbackBrand: string, dose: string, days: number | null) => {
+    const med = m.get(g.get(generic)!);
+    return { id: crypto.randomUUID(), medicineId: med?.id ?? null, genericId: g.get(generic)!, brandText: med?.brand ?? fallbackBrand, dose, timing: "after_food" as const, durationDays: days };
+  };
   const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
   const karim = "11111111-1111-4111-8111-111111111111", nasrin = "22222222-2222-4222-8222-222222222222";
   await upsertPatient(db, { id: karim, phone: "+8801811000001", name: "Karim Uddin", gender: "male", ageYears: 52 }, drA);
