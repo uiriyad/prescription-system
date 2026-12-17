@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Pharmus",
+  "version": "0.1.0",
+  "identifier": "com.pharmus.doctor",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{ "title": "Pharmus", "width": 1360, "height": 860, "minWidth": 1100, "minHeight": 700 }],
+    "security": { "csp": null }
+  },
+  "bundle": { "active": true, "targets": ["msi", "nsis", "dmg", "deb"], "icon": ["icons/icon.png"] }
+}
