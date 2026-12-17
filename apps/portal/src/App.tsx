@@ -75,6 +75,7 @@ function Login({ t, onToken }: { t: ReturnType<typeof tr>; onToken: (t: string) 
             <label>{t("birthYear")}<input inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="1985" /></label>
           </div>
         </>}
+        {import.meta.env.VITE_DEMO && <div className="small muted">Demo: 01811000001 · {t("name")}: Karim · {t("birthYear")}: {new Date().getFullYear() - 52}</div>}
         {err && <div className="err">{err}</div>}
         <button className="btn" disabled={busy}>{sent ? t("login") : t("sendCode")}</button>
       </form>

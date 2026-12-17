@@ -18,7 +18,7 @@ export function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand"><img src="/pharmus-mark.svg" alt="" />Pharmus</div>
+        <div className="brand"><img src={`${import.meta.env.BASE_URL}pharmus-mark.svg`} alt="" />Pharmus</div>
         <div className="grow" />
         <SyncPill />
         <span className="muted">{session.user.name}</span>
@@ -29,7 +29,7 @@ export function App() {
         <main className="col">
           {patientId
             ? <RxPad key={patientId + (seed?.key ?? "")} patientId={patientId} initial={seed?.draft} />
-            : <div className="empty"><div><img src="/pharmus-mark.svg" width={56} alt="" style={{ opacity: .9 }} /><p>Type the patient's mobile number to start.</p><p className="small">Keyboard: <b>Ctrl+Enter</b> save &amp; print · <b>Ctrl+K</b> add medicine</p></div></div>}
+            : <div className="empty"><div><img src={`${import.meta.env.BASE_URL}pharmus-mark.svg`} width={56} alt="" style={{ opacity: .9 }} /><p>Type the patient's mobile number to start.</p><p className="small">Keyboard: <b>Ctrl+Enter</b> save &amp; print · <b>Ctrl+K</b> add medicine</p></div></div>}
         </main>
         <aside className="col right">{patientId && <SummaryPanel patientId={patientId} onRepeat={(draft) => setSeed({ draft, key: Date.now() })} />}</aside>
       </div>

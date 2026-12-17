@@ -1,4 +1,4 @@
-export const API = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
+export const API = import.meta.env.VITE_API_URL ?? (import.meta.env.VITE_DEMO ? "" : "http://localhost:4000");
 export class ApiError extends Error { constructor(public status: number, public code: string, msg: string) { super(msg); } }
 export async function api<T>(path: string, opts: { body?: unknown; token?: string | null } = {}): Promise<T> {
   let res: Response;

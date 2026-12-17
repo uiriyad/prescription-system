@@ -18,7 +18,7 @@ function RxPrint({ rx, p, doctorName }: { rx: Prescription; p: Patient; doctorNa
     <div className="rx-print">
       <header>
         <div><div style={{ fontSize: 18, fontWeight: 700 }}>{doctorName}</div></div>
-        <div style={{ textAlign: "right" }}><img src="/pharmus-mark.svg" width={28} alt="" /></div>
+        <div style={{ textAlign: "right" }}><img src={`${import.meta.env.BASE_URL}pharmus-mark.svg`} width={28} alt="" /></div>
       </header>
       <div className="ptline">
         <span><b>Name:</b> {p.name}</span><span><b>Age:</b> {ageText(p)}</span><span><b>Sex:</b> {p.gender}</span>

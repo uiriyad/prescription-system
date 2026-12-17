@@ -4,7 +4,7 @@ import { useApp } from "../lib/context";
 
 export function Login() {
   const { store } = useApp();
-  const [serverUrl, setServerUrl] = useState(store.meta.session?.serverUrl ?? import.meta.env.VITE_API_URL ?? "http://localhost:4000");
+  const [serverUrl, setServerUrl] = useState(store.meta.session?.serverUrl ?? import.meta.env.VITE_API_URL ?? (import.meta.env.VITE_DEMO ? "" : "http://localhost:4000"));
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -26,11 +26,12 @@ export function Login() {
   return (
     <div className="login">
       <form className="card stack" onSubmit={submit}>
-        <div className="brand"><img src="/pharmus-mark.svg" alt="" />Pharmus</div>
+        <div className="brand"><img src={`${import.meta.env.BASE_URL}pharmus-mark.svg`} alt="" />Pharmus</div>
         <p className="muted" style={{ margin: 0 }}>Doctor login. After the first login the app works offline.</p>
         <label>Mobile number<input autoFocus value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01XXXXXXXXX" /></label>
         <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         <details><summary className="small muted">Server</summary><input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} /></details>
+        {import.meta.env.VITE_DEMO && <div className="small muted">Demo: doctor 01700000001 or 01700000002, password demo1234. Sample data only.</div>}
         {error && <div className="alert">{error}</div>}
         <button className="btn primary" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
       </form>

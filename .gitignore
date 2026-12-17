@@ -4,3 +4,5 @@ dist
 *.local
 apps/desktop/src-tauri/target
 apps/desktop/src-tauri/gen
+dist-web
+.vercel
