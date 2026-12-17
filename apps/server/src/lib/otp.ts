@@ -26,8 +26,11 @@ export async function createOtp(db: Db, phone: string, purpose: Purpose, staffId
   return code;
 }
 
-/** Checks the latest open OTP for this phone and purpose. Consumes it on success. */
-export async function verifyOtp(db: Db, phone: string, purpose: Purpose, code: string, staffId?: string): Promise<void> {
+/**
+ * Checks the latest open OTP for this phone and purpose. Consumes it on success unless `consume` is false,
+ * in which case the caller must call consumeOtp with the returned id.
+ */
+export async function verifyOtp(db: Db, phone: string, purpose: Purpose, code: string, staffId?: string, consume = true): Promise<string> {
   const [otp] = await db.select().from(otpCodes)
     .where(and(eq(otpCodes.phone, phone), eq(otpCodes.purpose, purpose), isNull(otpCodes.consumedAt), gt(otpCodes.expiresAt, new Date())))
     .orderBy(desc(otpCodes.createdAt)).limit(1);
@@ -39,5 +42,9 @@ export async function verifyOtp(db: Db, phone: string, purpose: Purpose, code: s
     await db.update(otpCodes).set({ attempts: otp.attempts + 1 }).where(eq(otpCodes.id, otp.id));
     throw invalid;
   }
-  await db.update(otpCodes).set({ consumedAt: new Date() }).where(eq(otpCodes.id, otp.id));
+  if (consume) await consumeOtp(db, otp.id);
+  return otp.id;
+}
+export async function consumeOtp(db: Db, id: string) {
+  await db.update(otpCodes).set({ consumedAt: new Date() }).where(eq(otpCodes.id, id));
 }

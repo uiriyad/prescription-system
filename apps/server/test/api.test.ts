@@ -95,10 +95,11 @@ describe("prescription flow", () => {
     const noId = await call("POST", "/auth/patient/verify", undefined, { phone: PHONE, code: otp.body.devCode });
     expect(noId.body.error.code).toBe("IDENTITY_REQUIRED");      // first login asks who they are
 
-    const otp2 = await call("POST", "/auth/patient/otp", undefined, { phone: PHONE });
-    const wrong = await call("POST", "/auth/patient/verify", undefined, { phone: PHONE, code: otp2.body.devCode, name: "Someone", birthYear: 1990 });
+    // same code still works once the name and birth year are given
+    const wrong = await call("POST", "/auth/patient/verify", undefined, { phone: PHONE, code: otp.body.devCode, name: "Someone", birthYear: 1990 });
     expect(wrong.body.error.code).toBe("IDENTITY_MISMATCH");
 
+    expect((await call("POST", "/auth/patient/verify", undefined, { phone: PHONE, code: otp.body.devCode, name: "karim", birthYear: 1986 })).status).toBe(400); // burned
     const otp3 = await call("POST", "/auth/patient/otp", undefined, { phone: PHONE });
     const login = await call("POST", "/auth/patient/verify", undefined, { phone: PHONE, code: otp3.body.devCode, name: "karim", birthYear: new Date().getFullYear() - 40 });
     expect(login.body).toHaveProperty("token");
@@ -110,6 +111,7 @@ describe("prescription flow", () => {
     const log = await call("GET", "/me/access-log", login.body.token);
     expect(log.body.entries.some((e: { action: string }) => e.action === "grant.otp")).toBe(true);
 
+    await call("POST", "/auth/patient/otp", undefined, { phone: PHONE });
     expect((await call("POST", "/auth/patient/otp", undefined, { phone: PHONE })).status).toBe(429);  // 3 per 10 min
   });
 

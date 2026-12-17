@@ -23,7 +23,8 @@ docker compose up -d db minio
 pnpm --filter @rx/server db:migrate && pnpm --filter @rx/server db:seed
 pnpm dev:server      # http://localhost:4000
 pnpm dev:portal      # http://localhost:5173
-pnpm dev:desktop     # needs Rust + Tauri prerequisites
+pnpm dev:desktop     # Tauri window; needs Rust + Tauri prerequisites
+pnpm --filter @rx/desktop dev   # same doctor app in a browser (IndexedDB instead of SQLite)
 ```
 
 ## Data rules

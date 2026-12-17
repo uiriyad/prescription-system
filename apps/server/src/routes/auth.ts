@@ -6,7 +6,7 @@ import { phoneAccounts, patients, staffUsers } from "../db/schema.js";
 import { audit } from "../lib/audit.js";
 import { env } from "../lib/env.js";
 import { ApiError } from "../lib/errors.js";
-import { createOtp, verifyOtp } from "../lib/otp.js";
+import { consumeOtp, createOtp, verifyOtp } from "../lib/otp.js";
 import { verifyPassword } from "../lib/password.js";
 import { sms } from "../lib/sms.js";
 import { ensureAccount, identityMatches } from "../services/patients.js";
@@ -40,7 +40,8 @@ export default async function authRoutes(app: FastifyInstance) {
       phone: Phone, code: z.string().min(4).max(8),
       name: z.string().optional(), birthYear: z.number().int().min(1900).max(2100).optional(),
     }).parse(req.body);
-    await verifyOtp(db, body.phone, "patient_login", body.code);
+    // The code stays valid while we ask for name and birth year, so the patient does not need a new SMS.
+    const otpId = await verifyOtp(db, body.phone, "patient_login", body.code, undefined, false);
     const acct = await ensureAccount(db, body.phone);
     const profiles = await db.select().from(patients).where(eq(patients.accountId, acct.id));
 
@@ -51,10 +52,12 @@ export default async function authRoutes(app: FastifyInstance) {
         throw new ApiError(428, "IDENTITY_REQUIRED", "Enter the patient's name and birth year to continue");
       }
       if (!identityMatches(profiles, body.name, body.birthYear)) {
+        await consumeOtp(db, otpId); // a wrong answer burns the code, so guessing needs a new SMS each time
         await audit(db, { actorType: "patient", action: "patient.identity_failed", accountId: acct.id, ip: req.ip });
         throw new ApiError(403, "IDENTITY_MISMATCH", "The name or birth year does not match our records. Please contact the clinic.");
       }
     }
+    await consumeOtp(db, otpId);
     const now = new Date();
     await db.update(phoneAccounts).set({ verifiedAt: acct.verifiedAt ?? now, lastLoginAt: now }).where(eq(phoneAccounts.id, acct.id));
     await audit(db, { actorType: "patient", action: "patient.login", accountId: acct.id, ip: req.ip });
