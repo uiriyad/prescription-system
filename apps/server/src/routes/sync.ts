@@ -80,6 +80,8 @@ export default async function syncRoutes(app: FastifyInstance) {
     return {
       patients: cut(pts), prescriptions: await attachItems(db, cut(rxs)), allergies: cut(alg), conditions: cut(cnd),
       generics: cut(gen), medicines: cut(med), nextAfter, hasMore: full.length > 0,
+      // Changes only if the server's data was rebuilt from scratch (the online demo on each deploy): devices then start over.
+      epoch: process.env.SYNC_EPOCH ?? process.env.VERCEL_DEPLOYMENT_ID ?? "1",
     };
   });
 }

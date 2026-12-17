@@ -1,4 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { eq } from "drizzle-orm";
+import { staffUsers } from "../db/schema.js";
 import { ApiError, forbidden } from "./errors.js";
 
 export type StaffRole = "doctor" | "assistant" | "clinic_admin" | "super_admin";
@@ -21,6 +23,9 @@ export function staffOnly(...roles: StaffRole[]) {
     const u = req.user;
     if (u.kind !== "staff") throw forbidden();
     if (roles.length && !roles.includes(u.role)) throw forbidden();
+    // A deactivated (or unknown) account is logged out at once, even with an unexpired token.
+    const [row] = await req.server.db.select({ active: staffUsers.active }).from(staffUsers).where(eq(staffUsers.id, u.sub));
+    if (!row?.active) throw new ApiError(401, "UNAUTHORIZED", "Please log in again");
   };
 }
 export async function patientOnly(req: FastifyRequest) {

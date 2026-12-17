@@ -7,7 +7,7 @@ type Cols = {
   patients: Patient; prescriptions: Prescription; allergies: Allergy; generics: Generic; medicines: Medicine; outbox: OutboxEntry;
 };
 const COLS: (keyof Cols)[] = ["patients", "prescriptions", "allergies", "generics", "medicines", "outbox"];
-type Meta = { session?: Session | null; cursor?: number; lastSyncAt?: string | null };
+type Meta = { session?: Session | null; cursor?: number; lastSyncAt?: string | null; epoch?: string };
 
 /**
  * Everything the doctor needs offline, kept in memory and written through to local storage.
@@ -49,6 +49,15 @@ export class Store {
       for (const c of COLS) this.maps[c].clear();
       this.meta = {};
     }
+  }
+
+  /** Server data was rebuilt: drop the local copy (keep the login) and download again. */
+  async resetData() {
+    const session = this.meta.session;
+    await this.kv.clear();
+    for (const c of COLS) this.maps[c].clear();
+    this.meta = {};
+    await this.setMeta({ session });
   }
 
   get<K extends keyof Cols>(col: K, id: string) { return this.maps[col].get(id); }

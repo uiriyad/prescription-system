@@ -4,7 +4,7 @@ import type { Allergy, Generic, Medicine, OutboxEntry, Patient, Prescription } f
 
 type PullResponse = {
   patients: Patient[]; prescriptions: Prescription[]; allergies: Allergy[]; generics: Generic[]; medicines: Medicine[];
-  nextAfter: number; hasMore: boolean;
+  nextAfter: number; hasMore: boolean; epoch?: string;
 };
 type PushResponse = { results: { id: string; status: "ok" | "error"; code?: string; message?: string }[] };
 
@@ -51,7 +51,7 @@ export class SyncEngine {
       this.set({ online: true, error: undefined });
     } catch (e) {
       if (e instanceof Offline) this.set({ online: false });
-      else if (e instanceof ApiFailure && e.status === 401) this.set({ error: "SESSION_EXPIRED" });
+      else if (e instanceof ApiFailure && e.status === 401) { this.set({ error: undefined }); await this.store.setMeta({ session: null }); }
       else this.set({ error: (e as Error).message });
     } finally {
       this.set({ syncing: false });
@@ -83,6 +83,10 @@ export class SyncEngine {
     let after = this.store.meta.cursor ?? 0;
     for (let i = 0; i < 200; i++) {
       const r = await api<PullResponse>(s.serverUrl, `/sync/pull?after=${after}&limit=2000&deviceId=${s.deviceId}`, { token: s.token, timeoutMs: 60_000 });
+      if (r.epoch && this.store.meta.epoch !== r.epoch) {
+        if (this.store.meta.epoch) { await this.store.resetData(); after = 0; await this.store.setMeta({ epoch: r.epoch }); continue; }
+        await this.store.setMeta({ epoch: r.epoch });
+      }
       await this.store.put("generics", r.generics.map((g) => ({ id: g.id, name: g.name, components: g.components ?? null })), { silent: true });
       await this.store.put("medicines", r.medicines, { silent: true });
       await this.store.put("patients", r.patients, { silent: true });

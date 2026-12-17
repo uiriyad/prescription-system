@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { generics, medicines } from "./schema.js";
 import { takeSyncLock } from "../lib/syncLock.js";
+import { stableId } from "../lib/stableId.js";
 
 type Data = { source: string; retrieved: string; generics: [key: string, name: string, components: string[]][]; medicines: string[][] };
 
@@ -23,7 +24,7 @@ export async function importMedicines(db: Db, file = defaultDataFile()) {
     // Single generics first, then combinations (which point to them).
     const ordered = [...data.generics].sort((a, b) => a[2].length - b[2].length);
     for (let i = 0; i < ordered.length; i += 500) {
-      const rows = await tx.insert(generics).values(ordered.slice(i, i + 500).map(([, name]) => ({ name })))
+      const rows = await tx.insert(generics).values(ordered.slice(i, i + 500).map(([key, name]) => ({ id: stableId("generic", key), name })))
         .onConflictDoUpdate({ target: generics.name, set: { name: sql`excluded.name` } })
         .returning({ id: generics.id, name: generics.name });
       for (const r of rows) ids.set(r.name.toLowerCase(), r.id);
@@ -34,7 +35,7 @@ export async function importMedicines(db: Db, file = defaultDataFile()) {
     }
     for (let i = 0; i < data.medicines.length; i += 1000) {
       const batch = data.medicines.slice(i, i + 1000).map(([code, darNumber, brandName, form, manufacturer, genericKey, strength, genericText]) => ({
-        code, darNumber, brandName: brandName!, form: form || null, manufacturer: manufacturer || null,
+        id: stableId("medicine", code!), code, darNumber, brandName: brandName!, form: form || null, manufacturer: manufacturer || null,
         genericId: ids.get(genericKey!)!, strength: strength || null, genericText: genericText || null,
       })).filter((m) => m.genericId);
       await tx.insert(medicines).values(batch).onConflictDoUpdate({
