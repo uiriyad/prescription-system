@@ -1,4 +1,5 @@
 @import "@rx/tokens/tokens.css";
+:root { --c-notify: var(--c-alert); }
 /*
  * Sizes are in rem so the whole app grows with the doctor's text-size choice (Settings → Text size).
  * Normal = 16px base, Large = 18px, Extra large = 20px. Every click target is at least 44px at Normal.
@@ -115,8 +116,8 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .nav a:hover { background: #F7F7F7; color: var(--c-dark); }
 .nav a.on { background: var(--sel); color: var(--c-dark); font-weight: 400; padding-left: .6875rem; }
 .nav a.on svg { color: var(--c-dark); }
-.nav a .badge { margin-left: auto; background: var(--c-orange); color: var(--c-white); font-size: .75rem; font-weight: 600; padding: .05rem .4rem; border-radius: .25rem; }
-.nav a .badge.green { background: var(--c-green); color: var(--c-white); }
+.nav a .badge { margin-left: auto; background: var(--c-notify); color: var(--c-white); font-size: .75rem; font-weight: 600; padding: .05rem .4rem; border-radius: .25rem; }
+.nav a .badge.green { background: var(--c-notify); color: var(--c-white); }
 .side-bottom { padding: .625rem .875rem .75rem; border-top: 1px solid var(--line2); display: flex; flex-direction: column; gap: .5rem; }
 .helpcard { border: 1px solid var(--line); border-radius: .25rem; padding: .375rem .375rem .375rem .5rem; background: var(--c-white); gap: .5rem; font-size: .8rem; }
 .helpcard .hc-ico { color: var(--c-orange); flex: none; display: grid; }
@@ -380,8 +381,8 @@ html.large .preview, html.xl .preview { display: none; }
 /* Doctor's bell: patients sent in by the assistant */
 .bellwrap { position: relative; }
 .iconbtn.bell { position: relative; }
-.iconbtn.bell.has { color: var(--c-primary); }
-.bell-n { position: absolute; top: -2px; right: -4px; background: var(--c-primary); color: #fff; font-size: .7rem; font-weight: 700; min-width: 1.1rem; height: 1.1rem; border-radius: .55rem; display: grid; place-items: center; padding: 0 .25rem; }
+.iconbtn.bell.has { color: var(--c-notify); }
+.bell-n { position: absolute; top: -2px; right: -4px; background: var(--c-notify); color: #fff; font-size: .7rem; font-weight: 700; min-width: 1.1rem; height: 1.1rem; border-radius: .55rem; display: grid; place-items: center; padding: 0 .25rem; }
 .bell-panel { position: absolute; top: 2.25rem; left: 0; width: 24rem; max-height: 70vh; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: .25rem; box-shadow: 0 12px 32px rgba(0,0,0,.12); z-index: 50; }
 .bell-panel.closed { left: 2.5rem; top: 0; }
 .bell-item { display: flex; gap: .75rem; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: .75rem 1rem; cursor: pointer; font: inherit; }

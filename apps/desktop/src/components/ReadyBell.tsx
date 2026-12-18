@@ -81,7 +81,7 @@ export function ReadyStrip() {
   if (!list.length) return null;
   return (
     <section className="card ready-strip">
-      <div className="card-head"><h3><Icon name="bell" size={18} /> {t("Ready for you", "আপনার জন্য প্রস্তুত")} <span className="tag green">{num(list.length)}</span></h3><span className="small muted">{t("Your assistant checked these patients", "সহকারী এই রোগীদের চেক করেছেন")}</span></div>
+      <div className="card-head"><h3><Icon name="bell" size={18} /> {t("Ready for you", "আপনার জন্য প্রস্তুত")} <span className="tag red">{num(list.length)}</span></h3><span className="small muted">{t("Your assistant checked these patients", "সহকারী এই রোগীদের চেক করেছেন")}</span></div>
       {list.slice(0, 5).map((v) => {
         const p = store.get("patients", v.patientId); const x = v.vitals ?? {};
         return (
