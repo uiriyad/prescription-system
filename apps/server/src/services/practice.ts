@@ -8,7 +8,7 @@ import { takeSyncLock } from "../lib/syncLock.js";
 import { teamIds } from "./access.js";
 
 /** What an assistant may change. Everything else (chambers, fees, ready sets, profile) stays with the doctor. */
-const ASSISTANT_KINDS = new Set(["visit", "patientInfo", "referral"]);
+const ASSISTANT_KINDS = new Set(["visit", "patientInfo", "referral", "labReport", "sms", "vaccine"]);
 
 /** Saves one practice record. The newer edit wins; an older one arriving late is ignored, not an error. */
 export async function savePractice(db: Db, input: PracticeInput, user: StaffToken) {

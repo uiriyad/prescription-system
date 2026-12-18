@@ -10,6 +10,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import * as schema from "../db/schema.js";
 import type { Db } from "../db/client.js";
 
+process.env.DEMO ??= "1";
 process.env.OTP_ECHO ??= "true"; // demo shows the OTP on screen instead of sending SMS
 process.env.MEDICINES_FILE ??= new URL("./dgda-medicines.json.gz", import.meta.url).pathname;
 

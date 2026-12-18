@@ -7,6 +7,7 @@ import { env } from "./lib/env.js";
 import { ApiError } from "./lib/errors.js";
 import accessRoutes from "./routes/access.js";
 import authRoutes from "./routes/auth.js";
+import extraRoutes from "./routes/extras.js";
 import medicineRoutes from "./routes/medicines.js";
 import meRoutes from "./routes/me.js";
 import patientRoutes from "./routes/patients.js";
@@ -35,7 +36,7 @@ export async function buildApp(opts: { db?: Db; logger?: boolean } = {}) {
 
   app.get("/health", async () => ({ ok: true }));
   await app.register(async (api) => {
-    for (const r of [authRoutes, patientRoutes, prescriptionRoutes, accessRoutes, syncRoutes, meRoutes, medicineRoutes]) await api.register(r);
+    for (const r of [authRoutes, patientRoutes, prescriptionRoutes, accessRoutes, syncRoutes, meRoutes, medicineRoutes, extraRoutes]) await api.register(r);
   }, { prefix: "/api/v1" });
   return app;
 }

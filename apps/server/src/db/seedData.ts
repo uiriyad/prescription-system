@@ -2,7 +2,7 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { hashPassword } from "../lib/password.js";
-import { assistantDoctors, clinics, doctorProfiles, generics, medicines, practiceRecords, prescriptionItems, prescriptions, staffUsers } from "./schema.js";
+import { assistantDoctors, clinics, doctorProfiles, files, generics, medicines, practiceRecords, prescriptionItems, prescriptions, staffUsers } from "./schema.js";
 import { addAllergy, upsertPatient } from "../services/patients.js";
 import { savePrescription } from "../services/prescriptions.js";
 import { importMedicines } from "./importMedicines.js";
@@ -183,6 +183,85 @@ export async function seedDemoPractice(db: Db, ids: Record<string, string>) {
 
   await save("referral", stableId("dp-ref", "1"), { patientId: stableId("dp-patient", "Jahangir Alam"), to: "Cardiologist", reason: "Chest discomfort on exertion, ECG changes", urgency: "soon", status: "pending", createdAt: at(-3) });
   await save("expense", stableId("dp-exp", "1"), { chamberId: ch.own, month: bdDate(0).slice(0, 7), amount: 4500, note: "Assistant salary + electricity" });
+  await seedDemoExtras(db, drA, save, { bdDate, at, centre: ch.centre });
+}
+
+/** A one-page PDF with a few lines of text, so the demo's lab reports have a real file to open. */
+function tinyPdf(lines: string[]) {
+  const text = lines.map((l, i) => `BT /F1 ${i ? 11 : 15} Tf 50 ${780 - i * 22} Td (${l.replace(/[()\\]/g, "")}) Tj ET`).join("\n");
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let out = "%PDF-1.4\n"; const offs: number[] = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(out, "latin1");
+}
+
+/** Lab reports from the centre, a child on the EPI schedule, SMS history, the advice library and the public booking page. */
+async function seedDemoExtras(db: Db, drA: string, save: (kind: string, id: string, data: Record<string, unknown>, when?: string) => Promise<unknown>,
+  o: { bdDate: (d?: number) => string; at: (d: number, h?: number) => string; centre: string }) {
+  // Public booking page
+  const profId = stableId("profile", drA);
+  await save("profile", profId, {
+    nameEn: "Dr. Demo Rahman", nameBn: "ডা. ডেমো রহমান", degrees: "MBBS, FCPS (Medicine)", designation: "Consultant, Internal Medicine",
+    bmdcNo: "A-00001", specialty: "Internal Medicine", phone: "01700000001", headerColor: "#2F5410",
+    bookingOn: true, bookingSlug: "dr-demo", about: "ডায়াবেটিস, উচ্চ রক্তচাপ ও সাধারণ মেডিসিনের রোগী দেখি। ১৫ বছরের অভিজ্ঞতা।",
+  }, new Date(Date.now() + 1000).toISOString());
+
+  // Lab reports sent by the diagnostic centre
+  const karim = stableId("dp-patient", "Abdul Karim"), rahima = stableId("dp-patient", "Rahima Khatun"), jahangir = stableId("dp-patient", "Jahangir Alam");
+  const fileId = stableId("dp-file", "hba1c");
+  const pdf = tinyPdf(["Demo Diagnostic Centre - Lab Report", "Patient: Abdul Karim, 58 Y, Male", `Date: ${o.bdDate(-1)}`, "Test: HbA1c", "Result: 8.4 %   (Normal 4.0 - 5.6)", "Fasting blood sugar: 9.8 mmol/L (3.9 - 5.5)", "Sample demo report"]);
+  await db.insert(files).values({ id: fileId, ownerId: drA, name: "HbA1c-Abdul-Karim.pdf", mime: "application/pdf", data: pdf,
+    sizeBytes: pdf.length, uploadedBy: "centre:Demo Diagnostic Centre" }).onConflictDoNothing();
+  const reports: [string, string, string, number, { name: string; value: string; unit?: string; range?: string; flag?: string }[], string | null, boolean][] = [
+    ["r1", karim, "HbA1c and fasting sugar", -1, [{ name: "HbA1c", value: "8.4", unit: "%", range: "4.0–5.6", flag: "high" }, { name: "FBS", value: "9.8", unit: "mmol/L", range: "3.9–5.5", flag: "high" }], fileId, false],
+    ["r2", rahima, "Lipid profile", 0, [{ name: "Total cholesterol", value: "236", unit: "mg/dL", range: "< 200", flag: "high" }, { name: "LDL", value: "158", unit: "mg/dL", range: "< 100", flag: "high" }, { name: "HDL", value: "42", unit: "mg/dL", range: "> 40", flag: "normal" }, { name: "Triglycerides", value: "180", unit: "mg/dL", range: "< 150", flag: "high" }], null, false],
+    ["r3", jahangir, "ECG", 0, [{ name: "Rhythm", value: "Sinus rhythm" }, { name: "Heart rate", value: "92", unit: "bpm", range: "60–100", flag: "normal" }, { name: "Comment", value: "ST depression V4–V6" }], null, false],
+    ["r4", karim, "Serum creatinine", -20, [{ name: "Creatinine", value: "1.1", unit: "mg/dL", range: "0.7–1.3", flag: "normal" }], null, true],
+  ];
+  for (const [k, pid, title, d, results, fid, seen] of reports) await save("labReport", stableId("dp-lab", k), {
+    patientId: pid, title, reportDate: o.bdDate(d), source: "centre", centre: "Demo Diagnostic Centre", results, fileId: fid,
+    fileName: fid ? "HbA1c-Abdul-Karim.pdf" : null, mime: fid ? "application/pdf" : null, seen, receivedAt: o.at(d, 16),
+  });
+
+  // A baby on the EPI schedule (born about 16 weeks ago: BCG and the 6 and 10 week doses given, 14 week dose due)
+  const baby = stableId("dp-patient", "Ayaan Hossain");
+  const dob = o.bdDate(-112);
+  await upsertPatient(db, { id: baby, phone: "+8801711000959", name: "Ayaan Hossain", gender: "male", dateOfBirth: dob, ageYears: 0 }, drA);
+  const plus = (days: number) => new Date(Date.parse(dob) + days * 86_400_000).toISOString().slice(0, 10);
+  await save("vaccine", stableId("dp-vax", baby), { patientId: baby, given: {
+    BCG: dob, OPV0: dob, PENTA1: plus(43), OPV1: plus(43), PCV1: plus(43), IPV1: plus(43), PENTA2: plus(71), OPV2: plus(71), PCV2: plus(71),
+  } });
+  const girl = stableId("dp-patient", "Raisa Akter");
+  const dob2 = o.bdDate(-300);
+  await upsertPatient(db, { id: girl, phone: "+8801711001231", name: "Raisa Akter", gender: "female", dateOfBirth: dob2, ageYears: 0 }, drA);
+  const plus2 = (days: number) => new Date(Date.parse(dob2) + days * 86_400_000).toISOString().slice(0, 10);
+  await save("vaccine", stableId("dp-vax", girl), { patientId: girl, given: {
+    BCG: dob2, OPV0: dob2, PENTA1: plus2(42), OPV1: plus2(42), PCV1: plus2(42), IPV1: plus2(42), PENTA2: plus2(70), OPV2: plus2(70), PCV2: plus2(70),
+    PENTA3: plus2(98), OPV3: plus2(98), IPV2: plus2(98), PCV3: plus2(126),
+  } });
+
+  // SMS history
+  const sms: [string, string, string, number][] = [
+    ["+8801711000000", "serial", "আপনার সিরিয়াল ১০১। Demo Diagnostic Centre, আজ সন্ধ্যা ৬টা।", 0],
+    ["+8801711000137", "prescription", "আপনার প্রেসক্রিপশন দেখুন: pharmus.app/p/8KD2", 0],
+    ["+8801711000548", "reminder", "আগামীকাল ফলো-আপ। Own Chamber, সন্ধ্যা ৭টা। - ডা. ডেমো রহমান", -1],
+  ];
+  for (const [i, [to, kind, text, d]] of sms.entries()) await save("sms", stableId("dp-sms", String(i)), { to, kind, text, status: "sent", sentAt: o.at(d, 17) });
+
+  // Advice library
+  const advice: [string, string][] = [
+    ["Diet", "মিষ্টি ও চিনিযুক্ত খাবার এড়িয়ে চলুন"], ["Diet", "লবণ কম খাবেন, পাতে আলাদা লবণ নেবেন না"], ["Diet", "ভাজাপোড়া ও তৈলাক্ত খাবার এড়িয়ে চলুন"],
+    ["Diet", "প্রচুর পানি ও তরল খাবার খাবেন"], ["Lifestyle", "প্রতিদিন ৩০ মিনিট হাঁটবেন"], ["Lifestyle", "ধূমপান সম্পূর্ণ বন্ধ করুন"],
+    ["Lifestyle", "রাতে ৭–৮ ঘণ্টা ঘুমাবেন"], ["Medicine", "ওষুধ নিয়মিত খাবেন, নিজে থেকে বন্ধ করবেন না"], ["Medicine", "অ্যান্টিবায়োটিকের কোর্স পূর্ণ করবেন"],
+    ["Follow-up", "রিপোর্ট নিয়ে আবার দেখা করবেন"], ["Follow-up", "জ্বর ৩ দিনের বেশি থাকলে আবার আসবেন"], ["Danger signs", "বুকে ব্যথা বা শ্বাসকষ্ট হলে সাথে সাথে হাসপাতালে যাবেন"],
+  ];
+  for (const [i, [group, text]] of advice.entries()) await save("advice", stableId("dp-adv", String(i)), { text, group });
 }
 
 /**

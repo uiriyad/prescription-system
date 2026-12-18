@@ -9,7 +9,9 @@
  * - Ids are UUIDs created on the device, so offline records keep their id after sync.
  */
 import { sql } from "drizzle-orm";
-import { pgTable, pgEnum, pgSequence, bigint, uuid, text, timestamp, date, integer, boolean, jsonb, bigserial, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, pgSequence, bigint, uuid, text, timestamp, date, integer, boolean, jsonb, bigserial, index, uniqueIndex, primaryKey, customType } from "drizzle-orm/pg-core";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 export const staffRole = pgEnum("staff_role", ["doctor", "assistant", "clinic_admin", "super_admin"]);
 export const gender = pgEnum("gender", ["male", "female", "other"]);
@@ -253,3 +255,15 @@ export const auditLog = pgTable("audit_log", {
   ip: text("ip"),
   createdAt: created(),
 }, (t) => [index("audit_account_idx").on(t.accountId, t.createdAt)]);
+
+/** Files a doctor's team uploads (lab reports, scans, letterhead logos). Small files only (up to 5 MB). */
+export const files = pgTable("files", {
+  id: uuid("id").primaryKey(),
+  ownerId: uuid("owner_id").notNull().references(() => staffUsers.id),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  data: bytea("data").notNull(),
+  uploadedBy: text("uploaded_by").notNull(),   // a staff id, or "centre:<name>"
+  createdAt: created(),
+}, (t) => [index("files_owner_idx").on(t.ownerId)]);

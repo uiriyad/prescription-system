@@ -173,3 +173,69 @@ describe("prescription flow", () => {
     expect((await call("GET", `/verify/${randomUUID()}`)).body.valid).toBe(false);
   });
 });
+
+describe("practice extras", () => {
+  it("doctor adds an assistant who can log in and sees the doctor's team", async () => {
+    const add = await call("POST", "/team", docA, { name: "Rina", phone: "01700000199", password: "secret1" });
+    expect(add.status).toBe(200);
+    const list = await call("GET", "/team", docA);
+    expect(list.body.members.map((m: { name: string }) => m.name)).toContain("Rina");
+    const login = await call("POST", "/auth/staff/login", undefined, { phone: "01700000199", password: "secret1" });
+    expect(login.status).toBe(200);
+    expect((await call("GET", "/team", login.body.token)).status).toBe(403); // only the doctor manages the team
+    await call("POST", `/team/${add.body.id}`, docA, { active: false });
+    expect((await call("POST", "/auth/staff/login", undefined, { phone: "01700000199", password: "secret1" })).status).not.toBe(200);
+  });
+
+  it("files are stored and readable by the team only", async () => {
+    const up = await call("POST", "/files", docA, { name: "x.pdf", mime: "application/pdf", dataBase64: Buffer.from("%PDF-1.4 demo").toString("base64") });
+    expect(up.status).toBe(200);
+    const own = await app.inject({ method: "GET", url: `/api/v1/files/${up.body.id}`, headers: { authorization: `Bearer ${docA}` } });
+    expect(own.statusCode).toBe(200);
+    expect(own.body).toContain("%PDF");
+    const other = await app.inject({ method: "GET", url: `/api/v1/files/${up.body.id}`, headers: { authorization: `Bearer ${docB}` } });
+    expect(other.statusCode).toBe(403);
+  });
+
+  it("the diagnostic centre posts a report into the doctor's inbox with the right key", async () => {
+    process.env.CENTRE_API_KEY = "test-centre-key";
+    const body = { centre: "Test Lab", doctorPhone: "01700000101", patientPhone: "01811999888", patientName: "Lab Patient", testName: "CBC", reportDate: "2026-12-01", results: [{ name: "Hb", value: "10.2", unit: "g/dL", flag: "low" }] };
+    const bad = await app.inject({ method: "POST", url: "/api/v1/centre/reports", headers: { "x-centre-key": "wrong-key-xxxxx" }, payload: body });
+    expect(bad.statusCode).toBe(401);
+    const ok = await app.inject({ method: "POST", url: "/api/v1/centre/reports", headers: { "x-centre-key": "test-centre-key" }, payload: body });
+    expect(ok.statusCode).toBe(200);
+    const pull = await call("GET", "/sync/pull?since=0", docA);
+    const rows = [...(pull.body.practice ?? []), ...(pull.body.changes?.practice ?? [])];
+    expect(JSON.stringify(pull.body)).toContain("Lab Patient");
+    void rows;
+  });
+
+  it("public booking page books a serial without login, and limits repeats", async () => {
+    const chamberId = randomUUID();
+    const now = new Date().toISOString();
+    await call("POST", "/sync/push", docA, { deviceId: randomUUID(), changes: [
+      { type: "practice", data: { id: randomUUID(), ownerId: idA, kind: "profile", data: { nameEn: "Dr A", bookingOn: true, bookingSlug: "dr-a-test" }, deleted: false, clientUpdatedAt: now } },
+      { type: "practice", data: { id: chamberId, ownerId: idA, kind: "chamber", data: { name: "Test Chamber", fees: { new: 500, followUp: 300 }, active: true }, deleted: false, clientUpdatedAt: now } },
+    ] });
+    const page = await app.inject({ method: "GET", url: "/api/v1/public/doctors/dr-a-test" });
+    expect(page.statusCode).toBe(200);
+    expect(page.json().chambers.map((c: { name: string }) => c.name)).toContain("Test Chamber");
+    const date = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const book = (name: string) => app.inject({ method: "POST", url: "/api/v1/public/doctors/dr-a-test/book", payload: { chamberId, date, name, phone: "01811222333" } });
+    const r1 = await book("Online One");
+    expect(r1.statusCode).toBe(200);
+    expect(r1.json().serial).toBe(101);
+    expect((await book("Online One")).statusCode).toBe(409); // same person, same day
+    await book("Online Two"); await book("Online Three");
+    expect((await book("Online Four")).statusCode).toBe(429);
+    expect((await app.inject({ method: "GET", url: "/api/v1/public/doctors/nobody" })).statusCode).toBe(404);
+  });
+
+  it("SMS is logged, and AI help says when it is off", async () => {
+    const r = await call("POST", "/sms", docA, { to: "01811222333", text: "Test", kind: "other" });
+    expect(r.status).toBe(200);
+    delete process.env.ANTHROPIC_API_KEY;
+    const ai = await call("POST", "/ai/suggest", docA, { diagnosis: "Fever" });
+    expect(ai.status).toBe(501);
+  });
+});

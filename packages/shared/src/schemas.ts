@@ -67,7 +67,7 @@ export const AllergyInput = z.object({
  * A doctor's practice data (chambers, queue visits, ready sets, profile, referrals, expenses...).
  * Stored as a document per id; the newest clientUpdatedAt wins. Owned by one doctor and shared with their assistants.
  */
-export const PRACTICE_KINDS = ["chamber", "visit", "set", "profile", "referral", "expense", "patientInfo", "advice", "settlement"] as const;
+export const PRACTICE_KINDS = ["chamber", "visit", "set", "profile", "referral", "expense", "patientInfo", "advice", "settlement", "labReport", "sms", "draft", "vaccine"] as const;
 export const PracticeInput = z.object({
   id: z.string().uuid(),
   ownerId: z.string().uuid(),
