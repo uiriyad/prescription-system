@@ -37,6 +37,8 @@ export interface Visit {
   source?: "online" | "desk"; bookedPhone?: string;
   /** Video consult room link */
   videoUrl?: string;
+  /** Set when an assistant checks the patient in or takes vitals: the doctor gets a notification. */
+  readyAt?: string; readyBy?: string; seenByDoctorAt?: string;
 }
 export interface SetItem { medicineId: string | null; genericId: string; brandText: string; dose: string; timing: Timing; durationDays: number | null }
 export interface ReadySet { id: string; name: string; nameBn?: string; diagnosis: string; complaints: string[]; items: SetItem[]; tests: string[]; advice: string[] }

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { normalizeBdPhone } from "@rx/shared";
-import { createPatient } from "../lib/actions";
+import { createPatient, savePractice } from "../lib/actions";
+import { can } from "../lib/perm";
 import { useApp } from "../lib/context";
 import type { Gender, Patient } from "../lib/types";
 import { phoneText, t } from "../lib/ui";
@@ -61,7 +62,7 @@ export function PatientPicker({ onPick, autoFocus = true }: { onPick: (p: Patien
           </button>
         ))}
       </div>}
-      {phone && (adding || list.length === 0
+      {phone && can(store, "serial") && (adding || list.length === 0
         ? <NewPatientForm phone={phone} onCreated={onPick} />
         : <button className="btn" onClick={() => setAdding(true)}><Icon name="plus" />{t("Another person on this number", "এই নম্বরে আরেকজন")}</button>)}
       {!phone && q.length >= 2 && list.length === 0 && <div className="small muted">{t("No match. Type the full mobile number to register a new patient.", "মিল নেই। নতুন রোগী যোগ করতে পুরো মোবাইল নম্বর লিখুন।")}</div>}
@@ -74,10 +75,15 @@ function NewPatientForm({ phone, onCreated }: { phone: string; onCreated: (p: Pa
   const [name, setName] = useState("");
   const [gender, setGender] = useState<Gender>("male");
   const [age, setAge] = useState("");
+  const [address, setAddress] = useState("");
   const [err, setErr] = useState("");
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    try { onCreated(await createPatient(store, { phone, name, gender, ageYears: age ? Number(age) : undefined })); } catch (x) { setErr((x as Error).message); }
+    try {
+      const p = await createPatient(store, { phone, name, gender, ageYears: age ? Number(age) : undefined });
+      if (address.trim()) await savePractice(store, "patientInfo", { patientId: p.id, address: address.trim() });
+      onCreated(p);
+    } catch (x) { setErr((x as Error).message); }
   }
   return (
     <form className="card stack" onSubmit={save} style={{ background: "#FAFAF8" }}>
@@ -91,6 +97,7 @@ function NewPatientForm({ phone, onCreated }: { phone: string; onCreated: (p: Pa
           </select>
         </label>
       </div>
+      <label>{t("Address (optional)", "ঠিকানা (ইচ্ছা হলে)")}<input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t("Area, upazila", "এলাকা, উপজেলা")} /></label>
       {err && <div className="alert small">{err}</div>}
       <button className="btn primary">{t("Save patient", "রোগী সেভ করুন")}</button>
       <div className="small muted">{t("This number becomes the patient's login. Every prescription is saved to it.", "এই নম্বরটাই রোগীর লগইন। সব প্রেসক্রিপশন এই নম্বরে জমা থাকবে।")}</div>

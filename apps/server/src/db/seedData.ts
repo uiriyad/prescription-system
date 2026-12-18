@@ -39,7 +39,9 @@ export async function seedBase(db: Db) {
     ids[s.phone] = u!.id;
     if (s.role === "doctor") await db.insert(doctorProfiles).values({ userId: u!.id, bmdcNo: s.bmdc!, specialty: s.specialty, degrees: "MBBS, FCPS", verifiedAt: new Date("2026-01-01") }).onConflictDoNothing();
   }
-  await db.insert(assistantDoctors).values({ assistantId: ids["+8801700000003"]!, doctorId: ids["+8801700000001"]! }).onConflictDoNothing();
+  // The demo assistant sits outside the door: enters patients and checks BP, sugar and pulse, but cannot print or read old prescriptions.
+  await db.insert(assistantDoctors).values({ assistantId: ids["+8801700000003"]!, doctorId: ids["+8801700000001"]!, permissions: { serial: true, vitals: true, fees: true, print: false, history: false, reports: false, sms: false, vaccines: false } })
+    .onConflictDoUpdate({ target: [assistantDoctors.assistantId, assistantDoctors.doctorId], set: { permissions: { serial: true, vitals: true, fees: true, print: false, history: false, reports: false, sms: false, vaccines: false } } });
   // The full DGDA list when the data file is there; otherwise a few placeholder medicines.
   const imported = await importMedicines(db);
   const already = await db.select().from(medicines).limit(1);
@@ -161,7 +163,9 @@ export async function seedDemoPractice(db: Db, ids: Record<string, string>) {
       const rxId = i < 2 ? stableId("dp-rx-today", pid) : undefined;
       const minsAgo = (6 - i) * 14;
       if (rxId) await savePrescription(db, { id: rxId, patientId: pid, clientCreatedAt: new Date(now - minsAgo * 60_000 + 10 * 60_000).toISOString(), complaints: s[2].join(", "), diagnosis: dx, advice: s[5].join("\n"), tests: s[4], followUpDate: bdDate(14), vitals: { bpSystolic: 130, bpDiastolic: 85 }, items: s[3].map((x) => ({ ...x, id: stableId("dp-rxi-t", `${rxId}-${x.genericId}`) })) }, drA);
-      await save("visit", stableId("dp-visit-today", pid), { date: bdDate(0), chamberId: ch.centre, patientId: pid, serial: serials[ch.centre], type: i % 2 ? "followUp" : "new", status, fee: i % 2 ? 500 : 800, paid: i < 4 ? (i % 2 ? 500 : 800) : 0, payMethod: "cash", prescriptionId: rxId, checkedInAt: new Date(now - minsAgo * 60_000).toISOString(), vitals: i === 3 ? { bpSystolic: 150, bpDiastolic: 95, pulse: 88 } : undefined });
+      await save("visit", stableId("dp-visit-today", pid), { date: bdDate(0), chamberId: ch.centre, patientId: pid, serial: serials[ch.centre], type: i % 2 ? "followUp" : "new", status, fee: i % 2 ? 500 : 800, paid: i < 4 ? (i % 2 ? 500 : 800) : 0, payMethod: "cash", prescriptionId: rxId, checkedInAt: new Date(now - minsAgo * 60_000).toISOString(), vitals: i === 3 ? { bpSystolic: 150, bpDiastolic: 95, pulse: 88 } : i === 4 ? { bpSystolic: 140, bpDiastolic: 90, pulse: 84, rbs: 11.2, weightKg: 68 } : i === 5 ? { bpSystolic: 120, bpDiastolic: 80, pulse: 76, rbs: 6.1 } : undefined,
+        // Sent in by the assistant after checking vitals, so the doctor's bell shows them
+        ...(i >= 4 ? { readyAt: new Date(now - (6 - i) * 6 * 60_000).toISOString(), readyBy: "Demo Assistant" } : {}) });
     } else if (i < 8) {
       await save("visit", stableId("dp-visit-booked", pid), { date: bdDate(1), chamberId: ch.own, patientId: pid, serial: 0, type: "followUp", status: "booked", time: i === 6 ? "19:00" : "19:15", fee: 400, paid: 0 });
     }

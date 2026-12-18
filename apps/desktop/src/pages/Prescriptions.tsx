@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../lib/context";
+import { can } from "../lib/perm";
 import { dateOf, removePractice, today } from "../lib/actions";
 import { docFor, sendSms, smsText } from "../lib/extras";
 import { fmtTime } from "../lib/ui";
@@ -83,7 +84,7 @@ export function PrescriptionView({ id }: { id: string }) {
         }}><Icon name="message" />SMS</button>
         <a className="btn" href={`https://wa.me/${p.phone.replace("+", "")}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">WhatsApp</a>
         <button className="btn" onClick={async () => { await navigator.clipboard.writeText(link); toast(t("Verify link copied", "যাচাই লিংক কপি হয়েছে")); }}><Icon name="link" />{t("Copy verify link", "যাচাই লিংক")}</button>
-        <button className="btn primary" onClick={() => printPrescription(rx, p, lh)}><Icon name="printer" />{t("Print", "প্রিন্ট")}</button>
+        {can(store, "print") && <button className="btn primary" onClick={() => printPrescription(rx, p, lh)}><Icon name="printer" />{t("Print", "প্রিন্ট")}</button>}
       </PageHead>
       <div className="page-body">
         <div className="info small" style={{ marginBottom: "1rem" }}>{t("The patient can see this prescription by logging in with", "রোগী এই প্রেসক্রিপশন দেখতে পাবেন লগইন করে:")} <b>{phoneText(p.phone)}</b>. {t("Pharmacies can scan the QR to check it is real.", "ফার্মেসি QR স্ক্যান করে আসল কিনা যাচাই করতে পারবে।")}</div>

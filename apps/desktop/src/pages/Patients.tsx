@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../lib/context";
+import { can, isDoctor } from "../lib/perm";
 import { addVisit, savePractice, updatePatient } from "../lib/actions";
 import { vitalSeries } from "../lib/insights";
 import { fmtDate, go, initials, money, num, phoneText, t } from "../lib/ui";
@@ -49,7 +50,7 @@ export function Patients() {
                     <td>{ageText(p)} · {p.gender === "male" ? t("M", "পু") : p.gender === "female" ? t("F", "ম") : "O"}</td>
                     <td>{phoneText(p.phone)}</td><td className="num">{num(count.get(p.id) ?? 0)}</td>
                     <td>{last.get(p.id) ? fmtDate(last.get(p.id)!) : <span className="muted">—</span>}</td>
-                    <td className="right"><button className="btn small" onClick={(e) => { e.stopPropagation(); go(`/rx?patient=${p.id}`); }}>{t("New Rx", "নতুন Rx")}</button></td>
+                    <td className="right">{isDoctor(store) && <button className="btn small" onClick={(e) => { e.stopPropagation(); go(`/rx?patient=${p.id}`); }}>{t("New Rx", "নতুন Rx")}</button>}</td>
                   </tr>);
               })}</tbody>
             </table>)}
@@ -82,11 +83,11 @@ export function PatientProfile({ id }: { id: string }) {
     <>
       <PageHead title={p.name} sub={`${ageText(p)} · ${p.gender} · ${phoneText(p.phone)}`}>
         <button className="btn" onClick={() => setEdit(true)}><Icon name="edit" />{t("Edit", "এডিট")}</button>
-        <button className="btn" onClick={() => setRefer(true)}><Icon name="send" />{t("Refer", "রেফার")}</button>
-        <button className="btn" onClick={() => setSms(true)}><Icon name="message" />SMS</button>
-        <a className="btn" href={`#/certificates?patient=${p.id}`}><Icon name="award" />{t("Certificate", "সার্টিফিকেট")}</a>
-        {current && <button className="btn" onClick={async () => { const v = await addVisit(store, { chamberId: current.id, patientId: p.id, type: rxs.length ? "followUp" : "new" }); toast(`${t("Added to queue · serial", "লাইনে যোগ হয়েছে · সিরিয়াল")} ${num(v.serial)}`); }}><Icon name="queue" />{t("Add to queue", "লাইনে যোগ")}</button>}
-        <a className="btn primary" href={`#/rx?patient=${p.id}`}><Icon name="plus" />{t("New prescription", "নতুন প্রেসক্রিপশন")}</a>
+        {can(store, "serial") && <button className="btn" onClick={() => setRefer(true)}><Icon name="send" />{t("Refer", "রেফার")}</button>}
+        {can(store, "sms") && <button className="btn" onClick={() => setSms(true)}><Icon name="message" />SMS</button>}
+        {can(store, "print") && <a className="btn" href={`#/certificates?patient=${p.id}`}><Icon name="award" />{t("Certificate", "সার্টিফিকেট")}</a>}
+        {current && can(store, "serial") && <button className="btn" onClick={async () => { const v = await addVisit(store, { chamberId: current.id, patientId: p.id, type: rxs.length ? "followUp" : "new" }); toast(`${t("Added to queue · serial", "লাইনে যোগ হয়েছে · সিরিয়াল")} ${num(v.serial)}`); }}><Icon name="queue" />{t("Add to queue", "লাইনে যোগ")}</button>}
+        {isDoctor(store) && <a className="btn primary" href={`#/rx?patient=${p.id}`}><Icon name="plus" />{t("New prescription", "নতুন প্রেসক্রিপশন")}</a>}
       </PageHead>
       <div className="page-body">
         <div className="two">
@@ -106,9 +107,9 @@ export function PatientProfile({ id }: { id: string }) {
                 <button className={"chip" + (info?.chronic?.includes("htn") ? " on" : "")} onClick={() => setChronic("htn")}>{t("High blood pressure", "উচ্চ রক্তচাপ")}</button>
               </div>
             </section>
-            <PatientReports patientId={id} onAdd={() => setAddReport(true)} />
-            <VaccineCard patient={p} />
-            <Trends patientId={id} />
+            {can(store, "reports") && <PatientReports patientId={id} onAdd={() => setAddReport(true)} />}
+            {can(store, "vaccines") && <VaccineCard patient={p} />}
+            {can(store, "history") && <Trends patientId={id} />}
             <section className="card flat">
               <div className="card-head" style={{ padding: "1rem 1.25rem 0" }}><h3>{t("Visits & payments", "ভিজিট ও পেমেন্ট")}</h3></div>
               {visits.length === 0 ? <div className="small muted" style={{ padding: "0 1.25rem 1.25rem" }}>{t("No visits recorded yet.", "এখনো কোনো ভিজিট নেই।")}</div> : (
@@ -116,10 +117,10 @@ export function PatientProfile({ id }: { id: string }) {
                   <tbody>{visits.map((v) => (
                     <tr key={v.id}><td>{fmtDate(v.date)}</td><td>{store.practiceOne("chamber", v.chamberId)?.name}</td><td>{typeLabel(v.type)}</td>
                       <td className="num">{money(v.fee)}</td><td className="num">{money(v.paid)}</td>
-                      <td className="right">{v.prescriptionId && <a className="btn small ghost" href={`#/prescriptions/${v.prescriptionId}`}>Rx</a>}</td></tr>))}
+                      <td className="right">{v.prescriptionId && can(store, "history") && <a className="btn small ghost" href={`#/prescriptions/${v.prescriptionId}`}>Rx</a>}</td></tr>))}
                   </tbody></table>)}
             </section>
-            <section className="card">
+            {can(store, "history") && <section className="card">
               <div className="card-head"><h3>{t("Prescriptions", "প্রেসক্রিপশন")}</h3></div>
               {rxs.length === 0 && <div className="small muted">{t("None yet.", "এখনো নেই।")}</div>}
               {rxs.map((r) => (
@@ -128,11 +129,11 @@ export function PatientProfile({ id }: { id: string }) {
                   <span className="grow"><b>{fmtDate(r.clientCreatedAt)}</b> · {r.diagnosis || "—"}<div className="small muted">{r.items.map((i) => i.brandText).join(", ")}</div>{r.doctorName && r.doctorId !== store.ownerId() && <div className="tiny muted">{r.doctorName}</div>}</span>
                   <Icon name="chevron" size={16} />
                 </a>))}
-            </section>
+            </section>}
           </div>
           <div className="stack lg">
-            <section className="card"><SummaryPanelLite patientId={id} /></section>
-            <FullHistory patientId={id} />
+            {can(store, "history") && <section className="card"><SummaryPanelLite patientId={id} /></section>}
+            {can(store, "history") && <FullHistory patientId={id} />}
             {refs.length > 0 && <section className="card"><div className="card-head"><h3>{t("Referrals", "রেফারেল")}</h3></div>{refs.map((r) => <div key={r.id} className="row small" style={{ padding: ".375rem 0" }}><b className="grow">{r.to}</b><span className="tag">{r.status}</span></div>)}</section>}
           </div>
         </div>

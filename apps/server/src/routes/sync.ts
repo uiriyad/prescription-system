@@ -9,6 +9,7 @@ import { teamIds } from "../services/access.js";
 import { addAllergy, upsertPatient } from "../services/patients.js";
 import { attachItems, savePrescription } from "../services/prescriptions.js";
 import { savePractice } from "../services/practice.js";
+import { permissionsOf, requirePermission } from "../services/permissions.js";
 
 export default async function syncRoutes(app: FastifyInstance) {
   const { db } = app;
@@ -27,7 +28,7 @@ export default async function syncRoutes(app: FastifyInstance) {
     for (const change of body.changes) {
       const id = change.data.id;
       try {
-        if (change.type === "patient") await upsertPatient(db, change.data, user.sub);
+        if (change.type === "patient") { await requirePermission(db, user, "serial"); await upsertPatient(db, change.data, user.sub); }
         else if (change.type === "allergy") await addAllergy(db, change.data, user.sub);
         else if (change.type === "practice") await savePractice(db, change.data, user);
         else {
@@ -85,6 +86,7 @@ export default async function syncRoutes(app: FastifyInstance) {
       patients: cut(pts), prescriptions: await attachItems(db, cut(rxs)), allergies: cut(alg), conditions: cut(cnd),
       generics: cut(gen), medicines: cut(med), practice: cut(prc), nextAfter, hasMore: full.length > 0,
       // Changes only if the server's data was rebuilt from scratch (the online demo on each deploy): devices then start over.
+      permissions: await permissionsOf(db, user),
       epoch: process.env.SYNC_EPOCH ?? process.env.VERCEL_DEPLOYMENT_ID ?? "1",
     };
   });

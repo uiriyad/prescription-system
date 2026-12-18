@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../lib/context";
+import { can } from "../lib/perm";
 import { savePractice } from "../lib/actions";
 import { fmtDate, go, num, t, useRoute } from "../lib/ui";
 import type { Referral } from "../lib/types";
@@ -39,7 +40,7 @@ export function Referrals() {
                 return (
                   <tr key={x.id}><td className="nowrap">{fmtDate(x.createdAt)}</td><td><a href={`#/patients/${x.patientId}`}><b>{p?.name}</b></a></td><td><b>{x.to}</b></td><td className="small">{x.reason}</td>
                     <td><span className={"tag " + (x.urgency === "urgent" ? "red" : x.urgency === "soon" ? "amber" : "")}>{x.urgency}</span></td>
-                    <td className="right nowrap"><button className="btn small" onClick={() => print(x)}>{t("Print", "প্রিন্ট")}</button>
+                    <td className="right nowrap">{can(store, "print") && <button className="btn small" onClick={() => print(x)}>{t("Print", "প্রিন্ট")}</button>}
                       {x.status === "pending" && <button className="btn small primary" onClick={() => savePractice(store, "referral", { ...x, status: "completed" })}>{t("Seen", "দেখানো হয়েছে")}</button>}</td></tr>);
               })}</tbody></table>)}
         </div>

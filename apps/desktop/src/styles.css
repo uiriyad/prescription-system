@@ -376,3 +376,19 @@ html.large .preview, html.xl .preview { display: none; }
 .swatches { display: flex; gap: .375rem; }
 .swatches button { width: 1.75rem; height: 1.75rem; border-radius: .25rem; border: 2px solid transparent; cursor: pointer; }
 .swatches button.on { border-color: var(--c-dark); }
+
+/* Doctor's bell: patients sent in by the assistant */
+.bellwrap { position: relative; }
+.iconbtn.bell { position: relative; }
+.iconbtn.bell.has { color: var(--c-primary); }
+.bell-n { position: absolute; top: -2px; right: -4px; background: var(--c-primary); color: #fff; font-size: .7rem; font-weight: 700; min-width: 1.1rem; height: 1.1rem; border-radius: .55rem; display: grid; place-items: center; padding: 0 .25rem; }
+.bell-panel { position: absolute; top: 2.25rem; left: 0; width: 24rem; max-height: 70vh; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: .25rem; box-shadow: 0 12px 32px rgba(0,0,0,.12); z-index: 50; }
+.bell-panel.closed { left: 2.5rem; top: 0; }
+.bell-item { display: flex; gap: .75rem; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: .75rem 1rem; cursor: pointer; font: inherit; }
+.bell-item:hover { background: var(--c-primary-soft); }
+.serial-s { background: var(--c-primary); color: #fff; font-weight: 700; border-radius: .25rem; min-width: 2.5rem; text-align: center; padding: .35rem .25rem; }
+.perm-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+.perm { display: flex; gap: .6rem; align-items: flex-start; border: 1px solid var(--line); border-radius: .25rem; padding: .6rem .75rem; cursor: pointer; font-weight: 400; }
+.perm.on { border-color: var(--c-primary-line); background: var(--c-primary-soft); }
+.perm input { width: 1.1rem; min-height: 1.1rem; margin-top: .15rem; accent-color: var(--c-primary); }
+.ready-strip { padding: 0; overflow: hidden; } .ready-strip .card-head { padding: 1rem 1.25rem .5rem; } .ready-strip .bell-item:last-child { border-bottom: 0; }

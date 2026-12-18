@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../lib/context";
+import { can } from "../lib/perm";
 import { savePractice, today, updatePatient } from "../lib/actions";
 import { epiPlan, sendSms, smsText, tdPlan, type DoseRow } from "../lib/extras";
 import { fmtDate, num, phoneText, t } from "../lib/ui";
@@ -110,7 +111,7 @@ export function VaccineDialog({ patient: p, onClose }: { patient: Patient; onClo
         try { await sendSms(store, p.phone, smsText.vaccine(p.name, groupDue.map((r) => r.v.nameBn).join(", "), fmtDate(next.due)), "reminder", p.id); toast(t("Reminder sent", "রিমাইন্ডার পাঠানো হয়েছে")); } catch (e) { toast((e as Error).message); }
         setBusy(false);
       }}><Icon name="send" />{t("SMS reminder", "SMS রিমাইন্ডার")}</button>}
-      <button className="btn" onClick={print}><Icon name="printer" />{t("Print card", "কার্ড প্রিন্ট")}</button>
+      {can(store, "print") && <button className="btn" onClick={print}><Icon name="printer" />{t("Print card", "কার্ড প্রিন্ট")}</button>}
       {pending.length > 0 && <button className="btn green" onClick={async () => { for (const r of pending) await mark(r.v.code, today()); toast(t("Marked as given today", "আজ দেওয়া হয়েছে")); }}>
         <Icon name="check" />{t(`Give ${pending.length} due today`, `বাকি ${num(pending.length)}টি আজ দিন`)}</button>}
     </>}>

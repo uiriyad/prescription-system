@@ -6,6 +6,7 @@ import type { StaffToken } from "../lib/auth.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { takeSyncLock } from "../lib/syncLock.js";
 import { teamIds } from "./access.js";
+import { KIND_PERMISSION, requirePermission } from "./permissions.js";
 
 /** What an assistant may change. Everything else (chambers, fees, ready sets, profile) stays with the doctor. */
 const ASSISTANT_KINDS = new Set(["visit", "patientInfo", "referral", "labReport", "sms", "vaccine"]);
@@ -17,6 +18,7 @@ export async function savePractice(db: Db, input: PracticeInput, user: StaffToke
   const [owner] = await db.select({ role: staffUsers.role }).from(staffUsers).where(eq(staffUsers.id, input.ownerId));
   if (owner?.role !== "doctor") throw new ApiError(400, "VALIDATION", "Practice data belongs to a doctor");
   if (user.role !== "doctor" && !ASSISTANT_KINDS.has(input.kind)) throw forbidden();
+  if (user.role !== "doctor") await requirePermission(db, user, ...(KIND_PERMISSION[input.kind] ?? []));
 
   await db.transaction(async (tx) => {
     await takeSyncLock(tx);

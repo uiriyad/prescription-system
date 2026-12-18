@@ -23,6 +23,7 @@ import { sms } from "../lib/sms.js";
 import { takeSyncLock } from "../lib/syncLock.js";
 import { teamIds } from "../services/access.js";
 import { ensureAccount } from "../services/patients.js";
+import { DEFAULT_PERMISSIONS, PERMISSIONS, requirePermission } from "../services/permissions.js";
 
 const MAX_FILE = 5 * 1024 * 1024;
 const FileInput = z.object({ name: z.string().min(1).max(200), mime: z.string().min(3).max(100), dataBase64: z.string().min(4) });
@@ -124,32 +125,36 @@ export default async function extraRoutes(app: FastifyInstance) {
   // ---------- Team (assistant accounts) ----------
   app.get("/team", doctorOnly, async (req) => {
     const me = staff(req).sub;
-    const rows = await db.select({ id: staffUsers.id, name: staffUsers.name, phone: staffUsers.phone, active: staffUsers.active, createdAt: staffUsers.createdAt })
+    const rows = await db.select({ id: staffUsers.id, name: staffUsers.name, phone: staffUsers.phone, active: staffUsers.active, createdAt: staffUsers.createdAt, permissions: assistantDoctors.permissions })
       .from(assistantDoctors).innerJoin(staffUsers, eq(staffUsers.id, assistantDoctors.assistantId)).where(eq(assistantDoctors.doctorId, me));
-    return { members: rows };
+    return { members: rows.map((r) => ({ ...r, permissions: { ...DEFAULT_PERMISSIONS, ...(r.permissions ?? {}) } })) };
   });
 
   app.post("/team", doctorOnly, async (req) => {
-    const body = z.object({ name: z.string().min(1).max(120), phone: Phone, password: z.string().min(6).max(100) }).parse(req.body);
+    const PermInput = z.object(Object.fromEntries(PERMISSIONS.map((p) => [p, z.boolean().optional()])) as Record<(typeof PERMISSIONS)[number], z.ZodOptional<z.ZodBoolean>>);
+    const body = z.object({ name: z.string().min(1).max(120), phone: Phone, password: z.string().min(6).max(100), permissions: PermInput.optional() }).parse(req.body);
     const me = staff(req);
     const [exists] = await db.select().from(staffUsers).where(eq(staffUsers.phone, body.phone));
     if (exists) {
       if (exists.role !== "assistant") throw new ApiError(409, "CONFLICT", "This number already belongs to a doctor account");
-      await db.insert(assistantDoctors).values({ assistantId: exists.id, doctorId: me.sub }).onConflictDoNothing();
+      await db.insert(assistantDoctors).values({ assistantId: exists.id, doctorId: me.sub, permissions: body.permissions ?? null }).onConflictDoNothing();
       return { id: exists.id, linked: true };
     }
     const id = randomUUID();
     await db.insert(staffUsers).values({ id, role: "assistant", name: body.name, phone: body.phone, passwordHash: await hashPassword(body.password), clinicId: me.clinicId });
-    await db.insert(assistantDoctors).values({ assistantId: id, doctorId: me.sub });
+    await db.insert(assistantDoctors).values({ assistantId: id, doctorId: me.sub, permissions: body.permissions ?? null });
     await audit(db, { actorType: "staff", actorId: me.sub, action: "team.add", meta: { assistantId: id } });
     return { id, linked: false };
   });
 
   app.post("/team/:id", doctorOnly, async (req) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const body = z.object({ active: z.boolean().optional(), password: z.string().min(6).max(100).optional(), name: z.string().min(1).max(120).optional() }).parse(req.body);
+    const body = z.object({ active: z.boolean().optional(), password: z.string().min(6).max(100).optional(), name: z.string().min(1).max(120).optional(),
+      permissions: z.record(z.enum(PERMISSIONS), z.boolean()).optional() }).parse(req.body);
     const [link] = await db.select().from(assistantDoctors).where(and(eq(assistantDoctors.assistantId, id), eq(assistantDoctors.doctorId, staff(req).sub)));
     if (!link) throw notFound("Team member");
+    if (body.permissions) await db.update(assistantDoctors).set({ permissions: { ...DEFAULT_PERMISSIONS, ...(link.permissions ?? {}), ...body.permissions } })
+      .where(and(eq(assistantDoctors.assistantId, id), eq(assistantDoctors.doctorId, staff(req).sub)));
     await db.update(staffUsers).set({
       ...(body.active !== undefined ? { active: body.active } : {}),
       ...(body.name ? { name: body.name } : {}),
@@ -166,6 +171,7 @@ export default async function extraRoutes(app: FastifyInstance) {
     }).parse(req.body);
     const phone = normalizeBdPhone(body.to);
     if (!phone) throw new ApiError(400, "VALIDATION", "Not a valid Bangladeshi mobile number");
+    await requirePermission(db, staff(req), "sms");
     const owner = await ownerFor(req);
     const r = await sms.send(phone, body.text);
     const id = await putPractice(db, owner, "sms", { to: phone, text: body.text, kind: body.kind, patientId: body.patientId ?? null, status: r.sent ? "sent" : "logged", detail: r.detail ?? null, sentAt: new Date().toISOString() }, staff(req).sub);

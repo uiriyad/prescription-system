@@ -1,4 +1,5 @@
 import { useApp } from "../lib/context";
+import { ReadyStrip } from "../components/ReadyBell";
 import { dateOf, today, updateVisit } from "../lib/actions";
 import { followUps, isOpen, isPast, periods, todaysVisits } from "../lib/insights";
 import { fmtDate, go, minutesSince, money, num, t } from "../lib/ui";
@@ -50,6 +51,8 @@ export function Today() {
             <div className="muted">{num(chambers.length)} {t("chambers", "চেম্বার")} · {num(visits.length - seen)} {t("patients still to see", "জন রোগী দেখা বাকি")} · <span className="tiny">{t("Press", "চাপুন")} <span className="kbd">N</span> {t("for a new prescription", "নতুন প্রেসক্রিপশনের জন্য")}</span></div>
           </div>
         </div>
+
+        <ReadyStrip />
 
         <div className="stats">
           <a className="stat accent" href="#/queue">

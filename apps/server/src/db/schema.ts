@@ -63,6 +63,8 @@ export const doctorProfiles = pgTable("doctor_profiles", {
 export const assistantDoctors = pgTable("assistant_doctors", {
   assistantId: uuid("assistant_id").notNull().references(() => staffUsers.id),
   doctorId: uuid("doctor_id").notNull().references(() => staffUsers.id),
+  /** What this doctor allows the assistant to do; null = the defaults. */
+  permissions: jsonb("permissions").$type<Partial<Record<string, boolean>>>(),
 }, (t) => [primaryKey({ columns: [t.assistantId, t.doctorId] })]);
 
 export const devices = pgTable("devices", {

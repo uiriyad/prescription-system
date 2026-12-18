@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../lib/context";
+import { can } from "../lib/perm";
 import { addVisit, feeFor, nextSerial, today, updateVisit } from "../lib/actions";
 import { fmtDate, money, num, phoneText, t, useRoute } from "../lib/ui";
 import type { Patient, VisitType } from "../lib/types";
@@ -21,7 +22,7 @@ export function Appointments() {
     <>
       <PageHead title={t("Appointments", "অ্যাপয়েন্টমেন্ট")} sub={t("Booked serials. Check a patient in when they arrive and they join today's queue.", "বুক করা সিরিয়াল। রোগী এলে চেক-ইন করুন, তিনি আজকের লাইনে চলে যাবেন।")}>
         <div className="seg">{(["today", "week", "all"] as const).map((r) => <button key={r} className={range === r ? "on" : ""} onClick={() => setRange(r)}>{r === "today" ? t("Today", "আজ") : r === "week" ? t("Next 14 days", "১৪ দিন") : t("All", "সব")}</button>)}</div>
-        <button className="btn primary" onClick={() => setBooking(true)}><Icon name="plus" />{t("Book serial", "সিরিয়াল বুক")}</button>
+        {can(store, "serial") && <button className="btn primary" onClick={() => setBooking(true)}><Icon name="plus" />{t("Book serial", "সিরিয়াল বুক")}</button>}
       </PageHead>
       <div className="page-body stack lg">
         {list.length === 0 && <div className="card"><Empty title={t("No bookings", "কোনো বুকিং নেই")}>{t("Book a serial for a patient who calls ahead.", "যে রোগী আগে ফোন করেন তার জন্য সিরিয়াল বুক করুন।")}</Empty></div>}

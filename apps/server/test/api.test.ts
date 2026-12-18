@@ -187,6 +187,20 @@ describe("practice extras", () => {
     expect((await call("POST", "/auth/staff/login", undefined, { phone: "01700000199", password: "secret1" })).status).not.toBe(200);
   });
 
+  it("the doctor decides what each assistant may do", async () => {
+    const add = await call("POST", "/team", docA, { name: "Mina", phone: "01700000198", password: "secret1", permissions: { serial: true, vitals: true, sms: false, print: false } });
+    const login = await call("POST", "/auth/staff/login", undefined, { phone: "01700000198", password: "secret1" });
+    expect(login.body.permissions).toMatchObject({ serial: true, vitals: true, sms: false, print: false });
+    const tok = login.body.token;
+    expect((await call("POST", "/sms", tok, { to: "01811222333", text: "x", kind: "other" })).status).toBe(403);
+    const push = (data: object) => call("POST", "/sync/push", tok, { deviceId: randomUUID(), changes: [{ type: "patient", data }] });
+    expect((await push({ id: randomUUID(), phone: "01811444555", name: "Walk In", gender: "male", ageYears: 30 })).body.results[0].status).toBe("ok");
+    await call("POST", `/team/${add.body.id}`, docA, { permissions: { serial: false } });
+    expect((await push({ id: randomUUID(), phone: "01811444556", name: "Walk In 2", gender: "male" })).body.results[0].code).toBe("FORBIDDEN");
+    const pull = await call("GET", "/sync/pull?after=0&limit=1", tok);
+    expect(pull.body.permissions.serial).toBe(false);
+  });
+
   it("files are stored and readable by the team only", async () => {
     const up = await call("POST", "/files", docA, { name: "x.pdf", mime: "application/pdf", dataBase64: Buffer.from("%PDF-1.4 demo").toString("base64") });
     expect(up.status).toBe(200);

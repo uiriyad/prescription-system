@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../lib/context";
+import { can } from "../lib/perm";
 import { today } from "../lib/actions";
 import { fmtDate, t, useRoute } from "../lib/ui";
 import type { Patient } from "../lib/types";
@@ -33,7 +34,7 @@ export function Certificates() {
   return (
     <>
       <PageHead title={t("Certificates", "সার্টিফিকেট")} sub={t("Printed on your letterhead with your registration number and signature line.", "আপনার প্যাডে, রেজিস্ট্রেশন নম্বর ও স্বাক্ষরসহ প্রিন্ট হবে।")}>
-        <button className="btn primary" disabled={!patient} onClick={() => printNode(doc)}><Icon name="printer" />{t("Print", "প্রিন্ট")}</button>
+        {can(store, "print") ? <button className="btn primary" disabled={!patient} onClick={() => printNode(doc)}><Icon name="printer" />{t("Print", "প্রিন্ট")}</button> : <span className="small muted">{t("Printing is off for your login", "আপনার লগইনে প্রিন্ট বন্ধ")}</span>}
       </PageHead>
       <div className="page-body">
         <div className="two">

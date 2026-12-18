@@ -12,6 +12,7 @@ import { sms } from "../lib/sms.js";
 import { ensureAccount, identityMatches } from "../services/patients.js";
 
 const YEAR_MS = 365 * 24 * 3600_000;
+import { permissionsOf } from "../services/permissions.js";
 
 export default async function authRoutes(app: FastifyInstance) {
   const { db } = app;
@@ -25,7 +26,7 @@ export default async function authRoutes(app: FastifyInstance) {
     // TODO before launch: require a TOTP code for doctors and admins (column totp_secret is ready).
     await audit(db, { actorType: "staff", actorId: user.id, action: "staff.login", ip: req.ip });
     const token = app.jwt.sign({ kind: "staff", sub: user.id, role: user.role, clinicId: user.clinicId }, { expiresIn: "12h" });
-    return { token, user: { id: user.id, name: user.name, role: user.role } };
+    return { token, user: { id: user.id, name: user.name, role: user.role }, permissions: await permissionsOf(db, { kind: "staff", sub: user.id, role: user.role, clinicId: user.clinicId }) };
   });
 
   app.post("/auth/patient/otp", async (req) => {

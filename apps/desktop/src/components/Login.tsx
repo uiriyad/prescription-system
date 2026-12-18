@@ -14,12 +14,12 @@ export function Login() {
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      const r = await api<{ token: string; user: { id: string; name: string; role: string } }>(serverUrl, "/auth/staff/login", { body: { phone, password } });
+      const r = await api<{ token: string; user: { id: string; name: string; role: string }; permissions?: import("../lib/perm").Permissions }>(serverUrl, "/auth/staff/login", { body: { phone, password } });
       if (r.user.role !== "doctor" && r.user.role !== "assistant") throw new Error("This app is for doctors and assistants");
       await store.resetIfOtherUser(r.user.id);
       const deviceId = localStorage.getItem("pharmus.deviceId") ?? crypto.randomUUID();
       localStorage.setItem("pharmus.deviceId", deviceId);
-      await store.setMeta({ session: { serverUrl, token: r.token, user: r.user, deviceId } });
+      await store.setMeta({ session: { serverUrl, token: r.token, user: r.user, deviceId }, permissions: r.permissions });
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
 

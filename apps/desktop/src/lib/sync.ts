@@ -4,7 +4,7 @@ import type { Allergy, Generic, Medicine, OutboxEntry, Patient, PracticeRow, Pre
 
 type PullResponse = {
   patients: Patient[]; prescriptions: Prescription[]; allergies: Allergy[]; generics: Generic[]; medicines: Medicine[]; practice?: PracticeRow[];
-  nextAfter: number; hasMore: boolean; epoch?: string;
+  nextAfter: number; hasMore: boolean; epoch?: string; permissions?: import("./perm").Permissions;
 };
 type PushResponse = { results: { id: string; status: "ok" | "error"; code?: string; message?: string }[] };
 
@@ -95,6 +95,7 @@ export class SyncEngine {
       // A local edit still waiting to upload is newer than what the server sent: keep it.
       const waiting = new Set(this.store.list("outbox").filter((o) => o.type === "practice").map((o) => o.id));
       await this.store.put("practice", (r.practice ?? []).filter((x) => !waiting.has(x.id)).map((x) => ({ ...x, clientUpdatedAt: String(x.clientUpdatedAt) })), { silent: true });
+      if (r.permissions && JSON.stringify(r.permissions) !== JSON.stringify(this.store.meta.permissions)) await this.store.setMeta({ permissions: r.permissions });
       after = r.nextAfter;
       await this.store.setMeta({ cursor: after });
       if (!r.hasMore) break;

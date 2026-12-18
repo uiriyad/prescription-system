@@ -8,6 +8,8 @@ import { Icon } from "../components/Icon";
 import { Dialog, Empty, PageHead, PatientPicker, toast, useChamber } from "../components/Kit";
 import { ageText } from "../components/PatientPanel";
 import { docFor, sendSms, smsText, startVideo } from "../lib/extras";
+import { can, isDoctor as isDoc } from "../lib/perm";
+import { savePractice } from "../lib/actions";
 
 export const typeLabel = (x: VisitType) => (x === "new" ? t("New", "নতুন") : x === "report" ? t("Report", "রিপোর্ট") : t("Follow-up", "ফলো-আপ"));
 
@@ -27,7 +29,7 @@ export function Queue() {
     <>
       <PageHead title={t("Serial & queue", "সিরিয়াল ও লাইন")} sub={<>{fmtDate(new Date(), { weekday: "long", day: "numeric", month: "long" })} · <b>{num(all.length)}</b> {t("total", "মোট")} · <b style={{ color: "var(--c-orange-ink)" }}>{num(waiting)}</b> {t("waiting", "অপেক্ষায়")} · <b style={{ color: "var(--c-pine)" }}>{num(consult)}</b> {t("with doctor", "ডাক্তারের কাছে")}</>}>
         <a className="btn" href="#/display" target="_blank" rel="noreferrer" title={t("Show serial numbers on a TV in the waiting room", "ওয়েটিং রুমের টিভিতে সিরিয়াল দেখান")}><Icon name="tv" />{t("TV display", "টিভি ডিসপ্লে")}</a>
-        <button className="btn primary" onClick={() => setAdding(chambers[0]?.id ?? "")}><Icon name="plus" />{t("Add patient", "রোগী যোগ")}</button>
+        {can(store, "serial") && <button className="btn primary" onClick={() => setAdding(chambers[0]?.id ?? "")}><Icon name="plus" />{t("Add patient", "রোগী যোগ")}</button>}
       </PageHead>
       <div className="page-body">
         {chambers.length === 0 && <div className="card"><Empty title={t("Add a chamber first", "আগে চেম্বার যোগ করুন")}>{t("Fees and serials are kept per chamber.", "ফি ও সিরিয়াল চেম্বার অনুযায়ী থাকে।")} <a href="#/chambers">{t("Add chamber", "চেম্বার যোগ")}</a></Empty></div>}
@@ -38,7 +40,7 @@ export function Queue() {
               <section key={c.id} className="card flat">
                 <div className="qcol-head"><span className="dot" style={{ background: c.color ?? "#8CC63F" }} /><h3 className="grow" style={{ fontSize: "1.125rem" }}>{c.name}{c.area ? `, ${c.area}` : ""}</h3>
                   <span className="tag">{num(list.length)} {t("today", "আজ")}</span>
-                  <button className="btn small" onClick={() => setAdding(c.id)}><Icon name="plus" size={16} />{t("Add", "যোগ")}</button></div>
+                  {can(store, "serial") && <button className="btn small" onClick={() => setAdding(c.id)}><Icon name="plus" size={16} />{t("Add", "যোগ")}</button>}</div>
                 {list.length === 0 && <div className="small muted" style={{ padding: "1.25rem" }}>{t("No patients in this chamber today.", "আজ এই চেম্বারে কোনো রোগী নেই।")}</div>}
                 {list.map((v) => <Row key={v.id} v={v} onPay={() => setPay(v)} onVitals={() => setVitals(v)} />)}
               </section>
@@ -72,23 +74,24 @@ export function Queue() {
             {v.status === "consult" && <b style={{ color: "var(--c-pine)" }}>{t("With the doctor now", "এখন ডাক্তারের কাছে")}</b>}
             {v.status === "done" && <>{t("Done", "শেষ")}</>}
             {v.status === "cancelled" && <>{t("Cancelled", "বাতিল")}</>}
-            {v.vitals && Object.keys(v.vitals).length > 0 && <> · BP {v.vitals.bpSystolic ?? "–"}/{v.vitals.bpDiastolic ?? "–"}{v.vitals.weightKg ? ` · ${v.vitals.weightKg} kg` : ""}</>}
+            {v.vitals && Object.keys(v.vitals).length > 0 && <> · BP {v.vitals.bpSystolic ?? "–"}/{v.vitals.bpDiastolic ?? "–"}{v.vitals.pulse ? ` · ${t("Pulse", "পালস")} ${v.vitals.pulse}` : ""}{v.vitals.rbs ? ` · ${t("Sugar", "সুগার")} ${v.vitals.rbs}` : ""}{v.vitals.weightKg ? ` · ${v.vitals.weightKg} kg` : ""}</>}
+            {v.readyBy && <> · {t("by", "এন্ট্রি:")} {v.readyBy}</>}
           </div>
           <div className="row wrap" style={{ gap: ".75rem" }}>
-            {v.fee > v.paid ? <button className="linkbtn" onClick={onPay}>{t("Take fee", "ফি নিন")} {money(v.fee - v.paid)}</button>
+            {!can(store, "fees") ? null : v.fee > v.paid ? <button className="linkbtn" onClick={onPay}>{t("Take fee", "ফি নিন")} {money(v.fee - v.paid)}</button>
               : <span className="small" style={{ color: "var(--c-pine)", fontWeight: 600 }}>{v.fee ? `${t("Paid", "পরিশোধ")} ${money(v.paid)}${v.payMethod ? ` · ${v.payMethod}` : ""}` : t("No fee", "ফি নেই")}</span>}
-            {v.status !== "done" && v.status !== "cancelled" && <button className="linkbtn" onClick={onVitals}>{t("Vitals", "ভাইটালস")}</button>}
-            <a className="linkbtn" href={`#/patients/${v.patientId}`}>{t("History", "ইতিহাস")}</a>
-            {p && v.status !== "done" && v.status !== "cancelled" && <button className="linkbtn" onClick={async () => {
+            {v.status !== "done" && v.status !== "cancelled" && can(store, "vitals") && <button className="linkbtn" onClick={onVitals}>{t("BP, sugar, pulse", "বিপি, সুগার, পালস")}</button>}
+            {can(store, "history") && <a className="linkbtn" href={`#/patients/${v.patientId}`}>{t("History", "ইতিহাস")}</a>}
+            {p && v.status !== "done" && v.status !== "cancelled" && can(store, "sms") && <button className="linkbtn" onClick={async () => {
               try { await sendSms(store, p.phone, smsText.serial(docFor(store, v.chamberId), v.serial, fmtDate(v.date), v.time), "serial", p.id); toast(t("Serial sent by SMS", "সিরিয়াল SMS এ পাঠানো হয়েছে")); } catch (e) { toast((e as Error).message); }
             }}>{t("SMS serial", "সিরিয়াল SMS")}</button>}
-            {p && v.status !== "done" && v.status !== "cancelled" && <button className="linkbtn" onClick={() => setVideo(v)}>{t("Video call", "ভিডিও কল")}</button>}
+            {p && v.status !== "done" && v.status !== "cancelled" && isDoc(store) && <button className="linkbtn" onClick={() => setVideo(v)}>{t("Video call", "ভিডিও কল")}</button>}
           </div>
         </div>
         <div className="qactions">
           {v.status === "waiting" && <button className="btn primary" onClick={call}>{t("Call in", "ডাকুন")}</button>}
           {v.status === "consult" && isDoctor && <button className="btn green" onClick={() => go(`/rx?patient=${v.patientId}&visit=${v.id}`)}>{t("Write Rx", "Rx লিখুন")}</button>}
-          {v.status === "done" && v.prescriptionId && <a className="btn small" href={`#/prescriptions/${v.prescriptionId}`}>{t("View Rx", "Rx দেখুন")}</a>}
+          {v.status === "done" && v.prescriptionId && can(store, "history") && <a className="btn small" href={`#/prescriptions/${v.prescriptionId}`}>{t("View Rx", "Rx দেখুন")}</a>}
           {(v.status === "waiting" || v.status === "consult") && <button className="btn small ghost" onClick={() => updateVisit(store, v, { status: v.status === "consult" ? "done" : "cancelled", doneAt: new Date().toISOString() })}>
             {v.status === "consult" ? t("Mark done", "শেষ") : t("Remove", "সরান")}</button>}
         </div>
@@ -106,12 +109,17 @@ function AddVisit({ chamberId, onClose }: { chamberId: string; onClose: () => vo
   const [type, setType] = useState<VisitType>("new");
   const [paid, setPaid] = useState(true);
   const [smsOn, setSmsOn] = useState(false);
+  const [vit, setVit] = useState<Record<string, string>>({});
   const chamber = store.practiceOne("chamber", cid);
   useEffect(() => { if (patient) setType(store.practice("visit").some((v) => v.patientId === patient.id && v.status === "done") ? "followUp" : "new"); }, [patient?.id]);
   const { fee, free } = patient ? feeFor(store, chamber, patient.id, type) : { fee: 0, free: false };
   const save = async () => {
     if (!patient || !cid) return;
-    const v = await addVisit(store, { chamberId: cid, patientId: patient.id, type, paid: paid ? fee : 0 });
+    const added = await addVisit(store, { chamberId: cid, patientId: patient.id, type, paid: can(store, "fees") && paid ? fee : 0 });
+    const vitals = toVitals(vit);
+    // The doctor gets a notification when an assistant checks a patient in.
+    const v = isDoc(store) && !Object.keys(vitals).length ? added
+      : await savePractice(store, "visit", { ...added, ...(Object.keys(vitals).length ? { vitals } : {}), ...(isDoc(store) ? {} : { readyAt: new Date().toISOString(), readyBy: store.meta.session?.user.name }) });
     toast(`${patient.name} · ${t("serial", "সিরিয়াল")} ${num(v.serial)}`);
     if (smsOn) sendSms(store, patient.phone, smsText.serial(docFor(store, cid), v.serial, fmtDate(v.date)), "serial", patient.id).catch((e) => toast((e as Error).message));
     onClose();
@@ -127,8 +135,9 @@ function AddVisit({ chamberId, onClose }: { chamberId: string; onClose: () => vo
         <div><div className="section-title">{t("Visit type", "ভিজিটের ধরন")}</div>
           <div className="seg">{(["new", "followUp", "report"] as VisitType[]).map((x) => <button key={x} className={type === x ? "on" : ""} onClick={() => setType(x)}>{typeLabel(x)}</button>)}</div></div>
         <div className="row"><div className="grow"><div className="section-title">{t("Fee", "ফি")}</div><b style={{ fontSize: "1.5rem" }}>{money(fee)}</b> {free && <span className="tag green">{t("Free follow-up", "ফ্রি ফলো-আপ")} ({num(chamber!.freeFollowUpDays)} {t("days", "দিন")})</span>}</div>
-          {fee > 0 && <label className="row" style={{ margin: 0, gap: ".5rem" }}><input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} style={{ width: "1.25rem", minHeight: "1.25rem" }} />{t("Paid now", "এখন দিয়েছেন")}</label>}</div>
-        <label className="row" style={{ margin: 0, gap: ".5rem" }}><input type="checkbox" checked={smsOn} onChange={(e) => setSmsOn(e.target.checked)} style={{ width: "1.25rem", minHeight: "1.25rem" }} />{t("Send the serial number by SMS", "সিরিয়াল নম্বর SMS এ পাঠান")}</label>
+          {fee > 0 && can(store, "fees") && <label className="row" style={{ margin: 0, gap: ".5rem" }}><input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} style={{ width: "1.25rem", minHeight: "1.25rem" }} />{t("Paid now", "এখন দিয়েছেন")}</label>}</div>
+        {can(store, "vitals") && <div><div className="section-title">{t("BP, sugar, pulse (if taken)", "বিপি, সুগার, পালস (মাপা হলে)")}</div><VitalsFields vals={vit} set={setVit} /></div>}
+        {can(store, "sms") && <label className="row" style={{ margin: 0, gap: ".5rem" }}><input type="checkbox" checked={smsOn} onChange={(e) => setSmsOn(e.target.checked)} style={{ width: "1.25rem", minHeight: "1.25rem" }} />{t("Send the serial number by SMS", "সিরিয়াল নম্বর SMS এ পাঠান")}</label>}
       </>}
     </Dialog>
   );
@@ -153,18 +162,28 @@ function PayDialog({ v, onClose }: { v: Visit; onClose: () => void }) {
 function VitalsDialog({ v, onClose }: { v: Visit; onClose: () => void }) {
   const { store } = useApp();
   const [vals, setVals] = useState<Record<string, string>>(Object.fromEntries(Object.entries(v.vitals ?? {}).map(([k, x]) => [k, String(x)])));
-  const F: [string, string][] = [["bpSystolic", t("BP systolic", "বিপি (উপরের)")], ["bpDiastolic", t("BP diastolic", "বিপি (নিচের)")], ["pulse", t("Pulse /min", "পালস /মিনিট")], ["weightKg", t("Weight kg", "ওজন কেজি")], ["tempF", t("Temp °F", "তাপমাত্রা °F")], ["spo2", "SpO₂ %"]];
   const save = async () => {
-    const vitals: Record<string, number> = {};
-    for (const [k, x] of Object.entries(vals)) if (x && !Number.isNaN(Number(x))) vitals[k] = Number(x);
-    await updateVisit(store, v, { vitals }); onClose();
+    const vitals = toVitals(vals);
+    await updateVisit(store, v, { vitals, ...(isDoc(store) ? {} : { readyAt: new Date().toISOString(), readyBy: store.meta.session?.user.name, seenByDoctorAt: undefined }) });
+    if (!isDoc(store)) toast(t("Sent to the doctor", "ডাক্তারের কাছে পাঠানো হয়েছে"));
+    onClose();
   };
   return (
     <Dialog title={`${t("Vitals", "ভাইটালস")} · ${store.get("patients", v.patientId)?.name ?? ""}`} onClose={onClose}
       foot={<><button className="btn" onClick={onClose}>{t("Cancel", "বাতিল")}</button><button className="btn primary" onClick={save}>{t("Save", "সেভ")}</button></>}>
-      <div className="grid2">{F.map(([k, l]) => <label key={k}>{l}<input inputMode="decimal" value={vals[k] ?? ""} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} /></label>)}</div>
+      <VitalsFields vals={vals} set={setVals} />
     </Dialog>
   );
+}
+
+const VITAL_FIELDS = (): [string, string][] => [["bpSystolic", t("BP upper (systolic)", "বিপি উপরের")], ["bpDiastolic", t("BP lower (diastolic)", "বিপি নিচের")], ["pulse", t("Pulse /min", "পালস /মিনিট")], ["rbs", t("Blood sugar mmol/L", "ডায়াবেটিস/সুগার mmol/L")], ["weightKg", t("Weight kg", "ওজন কেজি")], ["tempF", t("Temp °F", "তাপমাত্রা °F")], ["spo2", "SpO₂ %"]];
+const toVitals = (vals: Record<string, string>) => {
+  const out: Record<string, number> = {};
+  for (const [k, x] of Object.entries(vals)) if (x && !Number.isNaN(Number(x))) out[k] = Number(x);
+  return out;
+};
+function VitalsFields({ vals, set }: { vals: Record<string, string>; set: (v: Record<string, string>) => void }) {
+  return <div className="grid2">{VITAL_FIELDS().map(([k, l]) => <label key={k}>{l}<input inputMode="decimal" value={vals[k] ?? ""} onChange={(e) => set({ ...vals, [k]: e.target.value.replace(/[^\d.]/g, "") })} /></label>)}</div>;
 }
 
 /** Full-screen serial board for a TV in the waiting room. Opens in its own window. */

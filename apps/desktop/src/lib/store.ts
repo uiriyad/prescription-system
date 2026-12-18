@@ -8,7 +8,7 @@ type Cols = {
 };
 const COLS: (keyof Cols)[] = ["patients", "prescriptions", "allergies", "generics", "medicines", "outbox", "practice"];
 export type Prefs = { lang?: "bn" | "en"; textSize?: "normal" | "large" | "xl"; chamberId?: string; sidebar?: "open" | "closed" };
-type Meta = { session?: Session | null; cursor?: number; lastSyncAt?: string | null; epoch?: string; prefs?: Prefs };
+type Meta = { session?: Session | null; cursor?: number; lastSyncAt?: string | null; epoch?: string; prefs?: Prefs; permissions?: import("./perm").Permissions };
 
 /**
  * Everything the doctor needs offline, kept in memory and written through to local storage.
