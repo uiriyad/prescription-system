@@ -1,9 +1,9 @@
 :root{
-  /* Pharmus brand: lime green for actions, orange for attention, charcoal for strong surfaces. */
-  --c-white:#FFFFFF;--c-green:#8CC63F;--c-pine:#3E6B12;--c-charcoal:#1C1F1D;--c-dark:#2A2D2B;
-  --c-orange:#F37021;--c-orange-ink:#B8500F;--c-orange-soft:#FEF3EA;
-  --c-alert:#D92D20;--c-alert-soft:#FEF0EF;--c-green-soft:#F1F8E6;--c-line:#E6E7E3;--c-muted:#5F665F;
+  /* Pharmus brand, matched 1:1 to the reference style: lime actions, orange attention, charcoal buttons, 4px corners. */
+  --c-white:#FFFFFF;--c-green:#9CD653;--c-green-hover:#8FCB45;--c-pine:#5E9A2C;--c-charcoal:#333333;--c-dark:#363636;--c-heading:#242424;
+  --c-orange:#F27925;--c-orange-ink:#F27925;--c-orange-soft:#FEF8F3;--c-orange-line:#F3E2D6;
+  --c-alert:#D92D20;--c-alert-soft:#FEF0EF;--c-green-soft:#F5FCEB;--c-green-line:#CDE9A8;--c-line:#ECECEC;--c-muted:#737373;--c-muted2:#9E9E9E;
   --f-en:'DM Sans','Inter',system-ui,sans-serif;--f-bn:'Hind Siliguri','DM Sans',system-ui,sans-serif;
-  --r-sm:6px;--r-md:10px;--r-lg:16px;
+  --r-sm:4px;--r-md:4px;--r-lg:4px;
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
 }
