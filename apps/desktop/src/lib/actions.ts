@@ -1,10 +1,10 @@
 import { AllergyInput, checkAllergies, normalizeBdPhone, PatientInput, PrescriptionInput } from "@rx/shared";
 import type { Store } from "./store";
-import type { Allergy, Gender, Item, Patient, Prescription } from "./types";
+import type { Allergy, Chamber, Gender, Item, Patient, PracticeKind, PracticeMap, Prescription, Visit, VisitType } from "./types";
 
 const uuid = () => crypto.randomUUID();
 
-async function enqueue(store: Store, type: "patient" | "prescription" | "allergy", id: string, data: unknown) {
+async function enqueue(store: Store, type: "patient" | "prescription" | "allergy" | "practice", id: string, data: unknown) {
   await store.put("outbox", [{ id, type, data, createdAt: new Date().toISOString() }]);
 }
 
@@ -72,3 +72,60 @@ export function repeatOf(rx: Prescription): Draft {
   };
 }
 export { uuid };
+
+// ---- Practice data (chambers, queue, ready sets...) ----
+
+/** Saves one practice record locally (works offline) and queues it for upload. Pass an id to update. */
+export async function savePractice<K extends PracticeKind>(store: Store, kind: K, value: Omit<PracticeMap[K], "id"> & { id?: string }, opts: { deleted?: boolean } = {}) {
+  const { id: given, ...data } = value as { id?: string } & Record<string, unknown>;
+  const id = given ?? uuid();
+  const row = { id, ownerId: store.ownerId(), kind, data, deleted: !!opts.deleted, clientUpdatedAt: new Date().toISOString() };
+  await store.put("practice", [row]);
+  await enqueue(store, "practice", id, row);
+  return { ...data, id } as PracticeMap[K];
+}
+export const removePractice = <K extends PracticeKind>(store: Store, kind: K, rec: PracticeMap[K]) => savePractice(store, kind, rec as never, { deleted: true });
+
+/** Local calendar date, YYYY-MM-DD. */
+export const today = (offsetDays = 0) => { const d = new Date(Date.now() + offsetDays * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+export const dateOf = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+/** Fee for a visit, with the chamber's free follow-up window: a follow-up within N days of the last paid visit is free. */
+export function feeFor(store: Store, chamber: Chamber | undefined, patientId: string, type: VisitType) {
+  if (!chamber) return { fee: 0, free: false };
+  const base = type === "new" ? chamber.fees.new : type === "report" ? chamber.fees.report : chamber.fees.followUp;
+  if (type !== "followUp" || !chamber.freeFollowUpDays) return { fee: base, free: false };
+  const last = store.practice("visit").filter((v) => v.patientId === patientId && v.chamberId === chamber.id && v.status === "done" && v.fee > 0)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  const free = !!last && (Date.parse(today()) - Date.parse(last.date)) / 86_400_000 <= chamber.freeFollowUpDays;
+  return { fee: free ? 0 : base, free };
+}
+
+export function nextSerial(store: Store, chamberId: string, date: string) {
+  const used = store.practice("visit").filter((v) => v.chamberId === chamberId && v.date === date && v.serial > 0).map((v) => v.serial);
+  return used.length ? Math.max(...used) + 1 : 101;
+}
+
+/** Puts a patient in today's queue (or books a later date). */
+export async function addVisit(store: Store, input: { chamberId: string; patientId: string; type: VisitType; date?: string; time?: string; booked?: boolean; fee?: number; paid?: number }) {
+  const chamber = store.practiceOne("chamber", input.chamberId);
+  const date = input.date ?? today();
+  const fee = input.fee ?? feeFor(store, chamber, input.patientId, input.type).fee;
+  const v: Omit<Visit, "id"> = {
+    date, time: input.time, chamberId: input.chamberId, patientId: input.patientId, type: input.type,
+    status: input.booked ? "booked" : "waiting", serial: input.booked ? 0 : nextSerial(store, input.chamberId, date),
+    fee, paid: input.paid ?? 0, checkedInAt: input.booked ? undefined : new Date().toISOString(),
+  };
+  return savePractice(store, "visit", v);
+}
+export const updateVisit = (store: Store, v: Visit, patch: Partial<Visit>) => savePractice(store, "visit", { ...v, ...patch });
+
+/** Doctor's share of a fee in a chamber. Rent is subtracted per month elsewhere. */
+export const doctorShareOf = (c: Chamber | undefined, amount: number) => (c?.model === "split" ? Math.round((amount * c.doctorPct) / 100) : amount);
+
+/** Corrects a patient's name, age or gender. The mobile number (their account) does not change. */
+export async function updatePatient(store: Store, p: Patient, patch: { name: string; gender: Gender; ageYears?: number | null }) {
+  const data = PatientInput.parse({ id: p.id, phone: p.phone, name: patch.name.trim(), gender: patch.gender, ageYears: patch.ageYears ?? undefined, dateOfBirth: p.dateOfBirth ?? undefined });
+  await store.put("patients", [{ ...p, name: data.name, gender: data.gender, ageYears: data.ageYears ?? null }]);
+  await enqueue(store, "patient", p.id, data);
+}

@@ -6,12 +6,12 @@ import { useState } from "react";
  */
 export function ChipField({ label, values, onChange, suggest, placeholder, className }: {
   label: string; values: string[]; onChange: (v: string[]) => void;
-  suggest: (q: string) => { label: string; hint?: string }[]; placeholder?: string; className?: string;
+  suggest?: (q: string) => { label: string; hint?: string }[]; placeholder?: string; className?: string;
 }) {
   const [q, setQ] = useState("");
   const [hl, setHl] = useState(0);
   const [focus, setFocus] = useState(false);
-  const list = suggest(q).filter((s) => !values.includes(s.label)).slice(0, 8);
+  const list = (suggest ? suggest(q) : []).filter((s) => !values.includes(s.label)).slice(0, 8);
   const add = (v: string) => { const x = v.trim(); if (x && !values.includes(x)) onChange([...values, x]); setQ(""); setHl(0); };
   return (
     <div className={"chipfield " + (className ?? "")}>

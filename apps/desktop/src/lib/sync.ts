@@ -1,9 +1,9 @@
 import { api, ApiFailure, Offline } from "./api";
 import type { Store } from "./store";
-import type { Allergy, Generic, Medicine, OutboxEntry, Patient, Prescription } from "./types";
+import type { Allergy, Generic, Medicine, OutboxEntry, Patient, PracticeRow, Prescription } from "./types";
 
 type PullResponse = {
-  patients: Patient[]; prescriptions: Prescription[]; allergies: Allergy[]; generics: Generic[]; medicines: Medicine[];
+  patients: Patient[]; prescriptions: Prescription[]; allergies: Allergy[]; generics: Generic[]; medicines: Medicine[]; practice?: PracticeRow[];
   nextAfter: number; hasMore: boolean; epoch?: string;
 };
 type PushResponse = { results: { id: string; status: "ok" | "error"; code?: string; message?: string }[] };
@@ -92,6 +92,9 @@ export class SyncEngine {
       await this.store.put("patients", r.patients, { silent: true });
       await this.store.put("allergies", r.allergies, { silent: true });
       await this.store.put("prescriptions", r.prescriptions, { silent: true });
+      // A local edit still waiting to upload is newer than what the server sent: keep it.
+      const waiting = new Set(this.store.list("outbox").filter((o) => o.type === "practice").map((o) => o.id));
+      await this.store.put("practice", (r.practice ?? []).filter((x) => !waiting.has(x.id)).map((x) => ({ ...x, clientUpdatedAt: String(x.clientUpdatedAt) })), { silent: true });
       after = r.nextAfter;
       await this.store.setMeta({ cursor: after });
       if (!r.hasMore) break;

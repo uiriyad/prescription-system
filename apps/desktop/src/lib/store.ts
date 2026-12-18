@@ -1,13 +1,14 @@
 import type { Kv } from "./kv";
-import type { Allergy, Generic, Medicine, OutboxEntry, Patient, Prescription, Session } from "./types";
+import type { Allergy, Generic, Medicine, OutboxEntry, Patient, PracticeKind, PracticeMap, PracticeRow, Prescription, Session } from "./types";
 export type { Medicine };
 import { normalizeBdPhone } from "@rx/shared";
 
 type Cols = {
-  patients: Patient; prescriptions: Prescription; allergies: Allergy; generics: Generic; medicines: Medicine; outbox: OutboxEntry;
+  patients: Patient; prescriptions: Prescription; allergies: Allergy; generics: Generic; medicines: Medicine; outbox: OutboxEntry; practice: PracticeRow;
 };
-const COLS: (keyof Cols)[] = ["patients", "prescriptions", "allergies", "generics", "medicines", "outbox"];
-type Meta = { session?: Session | null; cursor?: number; lastSyncAt?: string | null; epoch?: string };
+const COLS: (keyof Cols)[] = ["patients", "prescriptions", "allergies", "generics", "medicines", "outbox", "practice"];
+export type Prefs = { lang?: "bn" | "en"; textSize?: "normal" | "large" | "xl"; chamberId?: string; sidebar?: "open" | "closed" };
+type Meta = { session?: Session | null; cursor?: number; lastSyncAt?: string | null; epoch?: string; prefs?: Prefs };
 
 /**
  * Everything the doctor needs offline, kept in memory and written through to local storage.
@@ -51,13 +52,31 @@ export class Store {
     }
   }
 
-  /** Server data was rebuilt: drop the local copy (keep the login) and download again. */
+  /** Server data was rebuilt: drop the local copy (keep the login and screen settings) and download again. */
   async resetData() {
-    const session = this.meta.session;
+    const { session, prefs } = this.meta;
     await this.kv.clear();
     for (const c of COLS) this.maps[c].clear();
     this.meta = {};
-    await this.setMeta({ session });
+    await this.setMeta({ session, prefs });
+  }
+
+  /** Live practice records of one kind, as plain objects with their id. */
+  practice<K extends PracticeKind>(kind: K): PracticeMap[K][] {
+    const out: PracticeMap[K][] = [];
+    for (const r of this.maps.practice.values()) if (r.kind === kind && !r.deleted) out.push({ ...(r.data as object), id: r.id } as PracticeMap[K]);
+    return out;
+  }
+  practiceOne<K extends PracticeKind>(kind: K, id: string): PracticeMap[K] | undefined {
+    const r = this.maps.practice.get(id);
+    return r && r.kind === kind && !r.deleted ? ({ ...(r.data as object), id: r.id } as PracticeMap[K]) : undefined;
+  }
+  /** The doctor who owns the practice data: the logged-in doctor, or an assistant's doctor. */
+  ownerId() {
+    const u = this.meta.session?.user;
+    if (u?.role === "doctor") return u.id;
+    for (const r of this.maps.practice.values()) return r.ownerId;
+    return u?.id ?? "";
   }
 
   get<K extends keyof Cols>(col: K, id: string) { return this.maps[col].get(id); }

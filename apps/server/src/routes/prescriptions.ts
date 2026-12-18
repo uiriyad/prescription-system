@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { PrescriptionInput } from "@rx/shared";
-import { prescriptions } from "../db/schema.js";
+import { doctorProfiles, patients, prescriptions, staffUsers } from "../db/schema.js";
 import { staff, staffOnly } from "../lib/auth.js";
 import { forbidden, notFound } from "../lib/errors.js";
 import { getPatient, hasGrant, ownDoctorIds } from "../services/access.js";
@@ -37,5 +37,29 @@ export default async function prescriptionRoutes(app: FastifyInstance) {
       if (!(await hasGrant(db, mine, p.accountId))) throw forbidden("Ask the patient for an OTP or QR to see other doctors' prescriptions");
     }
     return (await attachItems(db, [rx]))[0];
+  });
+
+  /**
+   * Public check that a printed prescription is real (the QR on the paper). No login.
+   * Shows only what a pharmacist needs to match the paper: doctor, date, medicines, and the patient's initials.
+   */
+  app.get("/verify/:id", async (req) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const [rx] = await db.select().from(prescriptions).where(eq(prescriptions.id, id));
+    if (!rx) return { valid: false };
+    const [[doc], [prof], [pt]] = await Promise.all([
+      db.select({ name: staffUsers.name }).from(staffUsers).where(eq(staffUsers.id, rx.doctorId)),
+      db.select().from(doctorProfiles).where(eq(doctorProfiles.userId, rx.doctorId)),
+      db.select({ name: patients.name, ageYears: patients.ageYears, gender: patients.gender }).from(patients).where(eq(patients.id, rx.patientId)),
+    ]);
+    const [full] = await attachItems(db, [rx]);
+    const initials = (pt?.name ?? "").split(/\s+/).filter(Boolean).map((w) => w[0]!.toUpperCase() + ".").join(" ");
+    return {
+      valid: true,
+      issuedAt: rx.clientCreatedAt,
+      doctor: { name: doc?.name, degrees: prof?.degrees ?? null, bmdcNo: prof?.bmdcNo ?? null, bmdcVerified: !!prof?.verifiedAt },
+      patient: { initials, ageYears: pt?.ageYears ?? null, gender: pt?.gender },
+      items: full!.items.map((i) => ({ brandText: i.brandText, dose: i.dose, durationDays: i.durationDays })),
+    };
   });
 }

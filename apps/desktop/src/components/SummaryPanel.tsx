@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { addAllergy, repeatOf, type Draft } from "../lib/actions";
+import { addAllergy } from "../lib/actions";
 import { api } from "../lib/api";
 import { useApp, useSyncState } from "../lib/context";
+import { t } from "../lib/ui";
 import type { Prescription } from "../lib/types";
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-export function SummaryPanel({ patientId, onRepeat }: { patientId: string; onRepeat: (d: Draft) => void }) {
+export function SummaryPanel({ patientId, onRepeat }: { patientId: string; onRepeat: (rx: Prescription) => void }) {
   const { store } = useApp();
   const allergies = store.allergiesOf(patientId);
   const visits = store.prescriptionsOf(patientId);
@@ -29,7 +30,7 @@ export function SummaryPanel({ patientId, onRepeat }: { patientId: string; onRep
       </section>
       <section>
         <div className="section-title">Your visits ({visits.length})</div>
-        {visits.map((r) => <Visit key={r.id} rx={r} action={<button className="btn small" onClick={() => onRepeat(repeatOf(r))}>Repeat</button>} />)}
+        {visits.map((r) => <Visit key={r.id} rx={r} action={<button className="btn small" onClick={() => onRepeat(r)}>Repeat</button>} />)}
         {visits.length === 0 && <div className="small muted">First visit</div>}
       </section>
       <FullHistory patientId={patientId} />
@@ -75,7 +76,7 @@ function AddAllergy({ patientId }: { patientId: string }) {
 type Summary = { fullHistory: boolean; hiddenPrescriptions: number; prescriptions: Prescription[] };
 
 /** Other doctors' prescriptions: needs the internet and the patient's OTP or QR (or an emergency reason). */
-function FullHistory({ patientId }: { patientId: string }) {
+export function FullHistory({ patientId }: { patientId: string }) {
   const { store } = useApp();
   const st = useSyncState();
   const s = store.meta.session!;
@@ -94,14 +95,14 @@ function FullHistory({ patientId }: { patientId: string }) {
   useEffect(() => { setSum(null); setStep("idle"); setMsg(""); if (st.online && !pendingUpload) void load(); }, [patientId, st.online, pendingUpload]);
 
   if (s.user.role !== "doctor" || !local) return null;
-  if (!st.online) return <section><div className="section-title">Other doctors</div><div className="small muted">Needs internet.</div></section>;
+  if (!st.online) return <section className="netbox"><div className="section-title">{t("Other doctors · Pharmus network", "অন্য ডাক্তারদের প্রেসক্রিপশন")}</div><div className="small muted">{t("Needs internet.", "ইন্টারনেট লাগবে।")}</div></section>;
   if (!sum) return null;
   const others = sum.prescriptions.filter((r) => r.doctorId !== s.user.id);
 
   const run = async (fn: () => Promise<unknown>) => { setMsg(""); try { await fn(); } catch (e) { setMsg((e as Error).message); } };
   return (
-    <section>
-      <div className="section-title">Other doctors</div>
+    <section className="netbox">
+      <div className="section-title">{t("Other doctors · Pharmus network", "অন্য ডাক্তারদের প্রেসক্রিপশন")}</div>
       {sum.fullHistory ? (
         others.length ? others.map((r) => <Visit key={r.id} rx={r} />) : <div className="small muted">No prescriptions from other doctors.</div>
       ) : sum.hiddenPrescriptions === 0 ? <div className="small muted">No prescriptions from other doctors.</div> : (

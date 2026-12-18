@@ -185,6 +185,18 @@ export const templates = pgTable("templates", {
   serverSeq: seq(),
 });
 
+/** Practice data a doctor keeps for themselves and their assistants: chambers, queue visits, ready sets, profile... */
+export const practiceRecords = pgTable("practice_records", {
+  id: uuid("id").primaryKey(),
+  ownerId: uuid("owner_id").notNull().references(() => staffUsers.id),
+  kind: text("kind").notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  deleted: boolean("deleted").notNull().default(false),
+  clientUpdatedAt: timestamp("client_updated_at", { withTimezone: true }).notNull(),
+  updatedBy: uuid("updated_by").references(() => staffUsers.id),
+  serverSeq: seq(),
+}, (t) => [index("practice_owner_seq_idx").on(t.ownerId, t.serverSeq)]);
+
 export const favoriteMedicines = pgTable("favorite_medicines", {
   doctorId: uuid("doctor_id").notNull().references(() => staffUsers.id),
   medicineId: uuid("medicine_id").notNull().references(() => medicines.id),

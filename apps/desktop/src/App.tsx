@@ -1,71 +1,166 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useApp, useSyncState } from "./lib/context";
+import { followUps, isOpen, isPast, periods, todaysVisits } from "./lib/insights";
+import { go, initials, setLang, t, useRoute } from "./lib/ui";
+import { Icon, type IconName } from "./components/Icon";
 import { Login } from "./components/Login";
-import { PatientPanel } from "./components/PatientPanel";
-import { RxPad } from "./components/RxPad";
-import { SummaryPanel } from "./components/SummaryPanel";
-import { ageText } from "./components/PatientPanel";
-import type { Draft } from "./lib/actions";
+import { Toaster } from "./components/Kit";
+import { Today } from "./pages/Today";
+import { Queue, QueueDisplay } from "./pages/Queue";
+import { Appointments } from "./pages/Appointments";
+import { Prescriptions, PrescriptionView } from "./pages/Prescriptions";
+import { Patients, PatientProfile } from "./pages/Patients";
+import { FollowUps } from "./pages/FollowUps";
+import { Chronic } from "./pages/Chronic";
+import { Earnings } from "./pages/Earnings";
+import { Settlement } from "./pages/Settlement";
+import { Chambers } from "./pages/Chambers";
+import { ReadySets } from "./pages/ReadySets";
+import { Certificates } from "./pages/Certificates";
+import { Referrals } from "./pages/Referrals";
+import { Settings } from "./pages/Settings";
+import { Compose } from "./pages/Compose";
 
 export function App() {
   const { store, sync } = useApp();
   const session = store.meta.session;
-  const [patientId, setPatientId] = useState<string | null>(null);
-  const [seed, setSeed] = useState<{ draft: Draft; key: number } | null>(null);
-
+  const prefs = store.meta.prefs ?? {};
+  setLang(prefs.lang ?? "en");
+  useEffect(() => {
+    const el = document.documentElement;
+    el.classList.toggle("large", prefs.textSize === "large");
+    el.classList.toggle("xl", prefs.textSize === "xl");
+  }, [prefs.textSize]);
   useEffect(() => { if (session) { sync.start(); return () => sync.stop(); } }, [session?.token]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") { e.preventDefault(); setPatientId(null); } };
+    // "N" anywhere outside a text box starts a new prescription.
+    const onKey = (e: KeyboardEvent) => {
+      const typing = /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName);
+      if (!typing && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "n") { e.preventDefault(); go("/rx"); }
+    };
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const route = useRoute();
   if (!session) return <Login />;
-
+  if (route.path === "/display") return <QueueDisplay />;
+  // Writing a prescription needs the width: the menu folds to icons there.
+  const closed = prefs.sidebar === "closed" || route.path === "/rx";
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand"><img src={`${import.meta.env.BASE_URL}pharmus-mark.svg`} alt="" />Pharmus</div>
-        <div className="grow" />
-        <SyncPill />
-        <span className="muted">{session.user.name}</span>
-        <button className="btn small ghost" onClick={() => store.setMeta({ session: null })}>Log out</button>
-      </header>
-      <div className="main2">
-        <aside className="col left">
-          {patientId && store.get("patients", patientId)
-            ? <PatientContext patientId={patientId} onChange={() => setPatientId(null)} onRepeat={(draft) => setSeed({ draft, key: Date.now() })} />
-            : <PatientPanel selected={patientId} onSelect={(id) => { setPatientId(id); setSeed(null); }} />}
-        </aside>
-        <main className="col center">
-          {patientId
-            ? <RxPad key={patientId + (seed?.key ?? "")} patientId={patientId} initial={seed?.draft} />
-            : <div className="empty"><div><img src={`${import.meta.env.BASE_URL}pharmus-mark.svg`} width={56} alt="" style={{ opacity: .9 }} /><p>Type the patient's mobile number on the left to start.</p><p className="small">Keyboard: <b>Ctrl+P</b> change patient · <b>Ctrl+K</b> add medicine · <b>Ctrl+Enter</b> save &amp; print</p></div></div>}
-        </main>
-      </div>
+    <div className={"shell" + (closed ? " closed" : "")}>
+      <Sidebar path={route.path} closed={closed} />
+      <main className="page" id="main">
+        <Page />
+      </main>
+      <Toaster />
     </div>
   );
 }
 
-function SyncPill() {
+function Page() {
+  const r = useRoute();
+  const [a, b] = r.parts;
+  switch (a) {
+    case "today": return <Today />;
+    case "queue": return <Queue />;
+    case "appointments": return <Appointments />;
+    case "prescriptions": return b ? <PrescriptionView id={b} /> : <Prescriptions />;
+    case "patients": return b ? <PatientProfile id={b} /> : <Patients />;
+    case "followups": return <FollowUps />;
+    case "chronic": return <Chronic />;
+    case "earnings": return <Earnings />;
+    case "settlement": return <Settlement />;
+    case "chambers": return <Chambers />;
+    case "sets": return <ReadySets />;
+    case "certificates": return <Certificates />;
+    case "referrals": return <Referrals />;
+    case "settings": return <Settings />;
+    case "rx": return <Compose key={r.query.toString()} />;
+    default: return <Today />;
+  }
+}
+
+function Sidebar({ path, closed }: { path: string; closed: boolean }) {
+  const { store } = useApp();
+  const user = store.meta.session!.user;
+  const prefs = store.meta.prefs ?? {};
+  const setPrefs = (p: Partial<typeof prefs>) => store.setMeta({ prefs: { ...prefs, ...p } });
+  const waiting = todaysVisits(store).filter((v) => v.status === "waiting").length;
+  const overdue = followUps(store).filter((f) => f.state === "overdue").length;
+  const unsettled = periods(store).filter((p) => isOpen(p) && isPast(p)).length;
+  const profile = store.practice("profile")[0];
+  const item = (to: string, icon: IconName, label: string, badge?: number, green?: boolean) => (
+    <a href={"#" + to} className={path.startsWith(to) ? "on" : ""} title={closed ? label : undefined} aria-current={path.startsWith(to) ? "page" : undefined}>
+      <Icon name={icon} /><span className="hide-closed">{label}</span>
+      {badge ? <span className={"badge hide-closed" + (green ? " green" : "")}>{badge}</span> : null}
+    </a>
+  );
+  return (
+    <aside className="side" aria-label={t("Main menu", "মূল মেনু")}>
+      <div className="side-top">
+        <div className="row">
+          <div className="brand grow"><img src={`${import.meta.env.BASE_URL}pharmus-mark.svg`} alt="" /><span>Pharmus</span></div>
+          <button className="iconbtn hide-closed" onClick={() => setPrefs({ sidebar: "closed" })} title={t("Close sidebar", "সাইডবার বন্ধ")}><Icon name="sidebar" /></button>
+        </div>
+        {closed && <button className="iconbtn" onClick={() => setPrefs({ sidebar: "open" })} title={t("Open sidebar", "সাইডবার খুলুন")}><Icon name="sidebar" /></button>}
+        <button className="usercard hide-closed" onClick={() => go("/settings")}>
+          <span className="avatar">{initials(profile?.nameEn ?? user.name)}</span>
+          <span className="grow"><b style={{ display: "block" }}>{profile?.nameEn ?? user.name}</b><span className="tiny muted">{user.role === "doctor" ? (profile?.specialty ?? t("Doctor", "ডাক্তার")) : t("Assistant", "সহকারী")}</span></span>
+          <Icon name="chevron" size={16} />
+        </button>
+        {user.role === "doctor" && <a className="newrx" href="#/rx" title={t("New prescription (N)", "নতুন প্রেসক্রিপশন (N)")}><Icon name="plus" /><span>{t("New prescription", "নতুন প্রেসক্রিপশন")}</span></a>}
+      </div>
+      <nav className="nav">
+        <div className="nav-group hide-closed">{t("Daily work", "প্রতিদিনের কাজ")}</div>
+        {item("/today", "today", t("Today", "আজ"))}
+        {item("/queue", "queue", t("Serial & queue", "সিরিয়াল ও লাইন"), waiting, true)}
+        {item("/appointments", "calendar", t("Appointments", "অ্যাপয়েন্টমেন্ট"))}
+        {item("/prescriptions", "rx", t("Prescriptions", "প্রেসক্রিপশন"))}
+        <div className="nav-group hide-closed">{t("Patients", "রোগী")}</div>
+        {item("/patients", "users", t("All patients", "সব রোগী"))}
+        {item("/followups", "bell", t("Follow-ups", "ফলো-আপ"), overdue)}
+        {item("/chronic", "heart", t("Diabetes & BP", "ডায়াবেটিস ও প্রেসার"))}
+        {item("/referrals", "send", t("Referrals", "রেফারেল"))}
+        <div className="nav-group hide-closed">{t("Money", "হিসাব")}</div>
+        {item("/earnings", "wallet", t("Earnings", "আয়"))}
+        {item("/settlement", "settle", t("Settlement", "হিসাব মেলানো"), unsettled)}
+        <div className="nav-group hide-closed">{t("Setup", "সেটআপ")}</div>
+        {item("/chambers", "building", t("Chambers & fees", "চেম্বার ও ফি"))}
+        {item("/sets", "layers", t("Ready sets", "রেডি সেট"))}
+        {item("/certificates", "award", t("Certificates", "সার্টিফিকেট"))}
+        {item("/settings", "settings", t("Settings", "সেটিংস"))}
+      </nav>
+      <div className="side-bottom hide-closed">
+        <div className="prefs" aria-label={t("Display", "প্রদর্শন")}>
+          <div className="seg" role="group" aria-label={t("Text size", "লেখার আকার")}>
+            {(["normal", "large", "xl"] as const).map((s, i) => (
+              <button key={s} className={(prefs.textSize ?? "normal") === s ? "on" : ""} onClick={() => setPrefs({ textSize: s })} title={t("Text size", "লেখার আকার")} style={{ fontSize: `${.8 + i * .15}rem` }}>A</button>
+            ))}
+          </div>
+          <div className="seg" role="group" aria-label={t("Language", "ভাষা")}>
+            <button className={(prefs.lang ?? "en") === "en" ? "on" : ""} onClick={() => setPrefs({ lang: "en" })}>EN</button>
+            <button className={prefs.lang === "bn" ? "on bn" : "bn"} onClick={() => setPrefs({ lang: "bn" })}>বাংলা</button>
+          </div>
+        </div>
+        <div className="helpcard row">
+          <span className="avatar" style={{ background: "#FFF6E5", color: "#B54708", width: "2rem", height: "2rem" }}><Icon name="help" size={18} /></span>
+          <div className="grow"><div className="tiny muted">{t("Need help?", "সাহায্য দরকার?")}</div><b className="small">{t("Pharmus support", "ফার্মাস সাপোর্ট")}</b></div>
+          <a className="btn small primary" href="tel:+8801700000000" title={t("Call support", "সাপোর্টে কল")}><Icon name="phone" size={16} />{t("Call", "কল")}</a>
+        </div>
+        <SyncPill />
+      </div>
+    </aside>
+  );
+}
+
+export function SyncPill() {
   const { store, sync } = useApp();
   const st = useSyncState();
   const pending = store.pendingCount();
   const failed = store.failed().length;
-  if (st.error === "SESSION_EXPIRED") return <button className="pill warn" onClick={() => store.setMeta({ session: null })}><span className="dot" />Session expired · log in again</button>;
+  if (st.error === "SESSION_EXPIRED") return <button className="pill warn" onClick={() => store.setMeta({ session: null })}><span className="dot" />{t("Session expired · log in again", "আবার লগইন করুন")}</button>;
   const cls = failed ? "pill warn" : st.online ? "pill" : "pill off";
-  const label = failed ? `${failed} not saved on server` : !st.online ? `Offline${pending ? ` · ${pending} waiting` : ""}` : st.syncing ? "Syncing…" : pending ? `${pending} waiting` : "Synced";
-  return <button className={cls} style={{ border: 0, cursor: "pointer" }} title="Sync now" onClick={() => sync.run()}><span className="dot" />{label}</button>;
-}
-
-function PatientContext({ patientId, onChange, onRepeat }: { patientId: string; onChange: () => void; onRepeat: (d: Draft) => void }) {
-  const { store } = useApp();
-  const p = store.get("patients", patientId)!;
-  return (
-    <div className="stack">
-      <div className="pt-card">
-        <div className="row"><h2 className="grow">{p.name}</h2><button className="btn small" onClick={onChange} title="Ctrl+P">Change</button></div>
-        <div className="muted small">{ageText(p)} · {p.gender} · {p.phone.replace("+88", "")}</div>
-      </div>
-      <SummaryPanel patientId={patientId} onRepeat={onRepeat} />
-    </div>
-  );
+  const label = failed ? t(`${failed} not saved on server`, `${failed}টি সার্ভারে সেভ হয়নি`)
+    : !st.online ? t(`Offline${pending ? ` · ${pending} waiting` : ""} · still works`, `অফলাইন${pending ? ` · ${pending}টি অপেক্ষায়` : ""} · কাজ চলবে`)
+    : st.syncing ? t("Syncing…", "সিঙ্ক হচ্ছে…") : pending ? t(`${pending} waiting to upload`, `${pending}টি আপলোডের অপেক্ষায়`) : t("All saved · synced", "সব সেভ · সিঙ্কড");
+  return <button className={cls} title={t("Sync now", "এখন সিঙ্ক করুন")} onClick={() => sync.run()}><span className="dot" />{label}</button>;
 }

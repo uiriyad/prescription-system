@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { doseInstructionBn, parseDose, searchTests } from "@rx/shared";
-import { allergyAlertsFor, emptyDraft, savePrescription, uuid, type Draft } from "../lib/actions";
+import { allergyAlertsFor, emptyDraft, savePractice, savePrescription, updateVisit, uuid, type Draft } from "../lib/actions";
 import { useApp } from "../lib/context";
 import { habits } from "../lib/habits";
 import { parseQuick } from "../lib/quick";
-import type { Item, Timing } from "../lib/types";
+import type { Item, ReadySet, Timing } from "../lib/types";
+import { go, t } from "../lib/ui";
+import { toast } from "./Kit";
 import { ChipField } from "./ChipField";
-import { printPrescription, RxPrint } from "./PrintView";
+import { letterheadOf, printPrescription, RxPrint } from "./PrintView";
 
 const DOSES = ["1+0+1", "1+1+1", "1+0+0", "0+0+1", "0+1+0", "½+0+½"];
 const DAYS: (number | null)[] = [3, 5, 7, 14, 30, null];
 const FOLLOW = [3, 7, 15, 30];
-const VITALS: [key: string, label: string, unit: string][] = [["bpSystolic", "BP", "sys"], ["bpDiastolic", "", "dia"], ["pulse", "Pulse", "/min"], ["weightKg", "Wt", "kg"], ["tempF", "Temp", "°F"], ["spo2", "SpO₂", "%"]];
+const VITALS: [key: string, label: string, unit: string][] = [["bpSystolic", "BP", "sys"], ["bpDiastolic", "", "dia"], ["pulse", "Pulse", "/min"], ["weightKg", "Wt", "kg"], ["tempF", "Temp", "°F"], ["spo2", "SpO₂", "%"], ["rbs", "Sugar", "mmol"]];
 const ADVICE_BN = [
   "প্রচুর পানি পান করবেন", "পর্যাপ্ত বিশ্রাম নিবেন", "তৈলাক্ত ও ভাজা খাবার এড়িয়ে চলবেন", "ধূমপান বর্জন করবেন",
   "প্রতিদিন ৩০ মিনিট হাঁটবেন", "লবণ কম খাবেন", "মিষ্টি ও চিনি এড়িয়ে চলবেন", "সময়মতো খাবার খাবেন",
@@ -24,12 +26,14 @@ type UiDraft = Omit<Draft, "complaints" | "diagnosis" | "advice"> & { complaints
 const fromDraft = (d: Draft): UiDraft => ({ ...d, complaints: toChips(d.complaints, /[,\n]/), diagnosis: toChips(d.diagnosis, /[,\n]/), advice: toChips(d.advice, /\n/) });
 const toDraft = (d: UiDraft): Draft => ({ ...d, complaints: d.complaints.join(", "), diagnosis: d.diagnosis.join(", "), advice: d.advice.join("\n") });
 
-export function RxPad({ patientId, initial }: { patientId: string; initial?: Draft }) {
+export function RxPad({ patientId, initial, visitId }: { patientId: string; initial?: Draft; visitId?: string }) {
   const { store, sync } = useApp();
   const patient = store.get("patients", patientId)!;
-  const [d, setD] = useState<UiDraft>(fromDraft(initial ?? emptyDraft()));
+  const visit = visitId ? store.practiceOne("visit", visitId) : undefined;
+  const [d, setD] = useState<UiDraft>(() => { const x = fromDraft(initial ?? emptyDraft()); return visit?.vitals ? { ...x, vitals: { ...visit.vitals, ...x.vitals } } : x; });
   const [error, setError] = useState("");
-  const [toast, setToast] = useState("");
+  const lh = letterheadOf(store, visit?.chamberId);
+  const sets = store.practice("set").sort((a, b) => a.name.localeCompare(b.name));
   const addRef = useRef<HTMLInputElement>(null);
   const h = useMemo(() => habits(store), [store.list("prescriptions").length]);
   const allergies = store.allergiesOf(patientId);
@@ -42,11 +46,11 @@ export function RxPad({ patientId, initial }: { patientId: string; initial?: Dra
     setError("");
     try {
       const rx = await savePrescription(store, patientId, draft);
+      if (visit) await updateVisit(store, visit, { status: "done", prescriptionId: rx.id, doneAt: new Date().toISOString() });
       void sync.run();
-      if (print) printPrescription(rx, patient, store.meta.session?.user.name ?? "");
-      setD(fromDraft(emptyDraft()));
-      setToast("Saved to " + patient.phone.replace("+88", "") + (sync.state.online ? "" : " · will upload when online"));
-      setTimeout(() => setToast(""), 3500);
+      if (print) printPrescription(rx, patient, lh);
+      toast(t("Saved to ", "সেভ হয়েছে: ") + patient.phone.replace("+88", "") + (sync.state.online ? "" : t(" · will upload when online", " · অনলাইনে এলে আপলোড হবে")));
+      go(visit ? "/queue" : `/prescriptions/${rx.id}`);
     } catch (e) { setError((e as Error).message); }
   };
 
@@ -67,6 +71,8 @@ export function RxPad({ patientId, initial }: { patientId: string; initial?: Dra
       <div className="compose-main">
         {allergies.length > 0 && <div className="alert">⚠ Do not give: {allergies.map((a) => <span key={a.id}><strong>{a.genericName}</strong> ({a.reaction}) </span>)}</div>}
 
+        {sets.length > 0 && <div className="sets"><span className="cf-label" style={{ padding: 0 }}>{t("Ready sets", "রেডি সেট")}</span>
+          {sets.map((s) => <button key={s.id} className="chip" title={t("Adds its medicines, tests and advice", "এর ওষুধ, টেস্ট ও উপদেশ যোগ হবে")} onClick={() => setD((x) => applySet(x, s, (id) => store.genericName(id)))}>+ {s.name}</button>)}</div>}
         <section className="block">
           <ChipField label="Complaints" values={d.complaints} onChange={(v) => setD({ ...d, complaints: v })} suggest={fromHistory(h.complaints)} placeholder="Fever 3 days, cough…" />
           <div className="vitals-row">
@@ -141,21 +147,39 @@ export function RxPad({ patientId, initial }: { patientId: string; initial?: Dra
           <span className="grow small muted">{d.items.length} medicine{d.items.length === 1 ? "" : "s"}
             {alerts.length ? <span className="tag red" style={{ marginLeft: 8 }}>{alerts.length} allergy alert</span> : <span className="tag green" style={{ marginLeft: 8 }}>No allergy alerts</span>}
             {dupes.size > 0 && <span className="tag" style={{ marginLeft: 6 }}>duplicate</span>}</span>
+          {d.items.length > 0 && <button className="btn ghost" onClick={async () => {
+            const name = prompt(t("Name for this ready set", "রেডি সেটের নাম"), d.diagnosis[0] ?? "");
+            if (!name) return;
+            await savePractice(store, "set", { name, diagnosis: d.diagnosis.join(", "), complaints: d.complaints, tests: d.tests, advice: d.advice,
+              items: d.items.map((i) => ({ medicineId: i.medicineId, genericId: i.genericId, brandText: i.brandText, dose: i.dose, timing: i.timing, durationDays: i.durationDays })) });
+            toast(t("Saved as ready set", "রেডি সেট হিসেবে সেভ হয়েছে"));
+          }}>{t("Save as ready set", "রেডি সেট হিসেবে রাখুন")}</button>}
           <button className="btn" onClick={() => save(false)} disabled={needsReason > 0}>Save</button>
           <button className="btn green" onClick={() => save(true)} disabled={needsReason > 0}>Save &amp; Print <span className="small">Ctrl+Enter</span></button>
         </div>
-        {toast && <div className="toast">{toast}</div>}
       </div>
 
       <aside className="preview" aria-label="Print preview">
         <div className="section-title">Live preview · A4</div>
         <div className="paper"><div className="paper-inner">
-          <RxPrint p={patient} doctorName={store.meta.session?.user.name ?? ""}
+          <RxPrint p={patient} lh={lh}
             rx={{ ...draft, id: "preview", patientId, clientCreatedAt: new Date().toISOString() }} />
         </div></div>
       </aside>
     </div>
   );
+}
+
+/** Adds a ready set to the draft: its medicines (fresh ids, no repeats), complaints, diagnosis, tests and advice. */
+function applySet(x: UiDraft, s: ReadySet, nameOf: (genericId: string) => string): UiDraft {
+  const have = new Set(x.items.map((i) => i.genericId));
+  const merge = (a: string[], b: string[] = []) => [...a, ...b.filter((v) => !a.includes(v))];
+  return {
+    ...x,
+    complaints: merge(x.complaints, s.complaints), diagnosis: merge(x.diagnosis, s.diagnosis ? [s.diagnosis] : []),
+    tests: merge(x.tests, s.tests), advice: merge(x.advice, s.advice),
+    items: [...x.items, ...s.items.filter((i) => !have.has(i.genericId)).map((i) => ({ ...i, id: uuid(), genericName: nameOf(i.genericId), allergyOverrideReason: null }))],
+  };
 }
 
 function duplicateGenerics(items: Item[], parts: (id: string) => string[]) {

@@ -55,6 +55,19 @@ https://pharmus-demo.vercel.app (portal) and https://pharmus-demo.vercel.app/doc
 Built by `scripts/build-vercel.mjs`; the API runs on an in-memory database with sample data and resets on restart.
 Sample data only: real patient data must be hosted in Bangladesh.
 
+## Doctor app pages
+Left menu (light, large text; text size Normal / Large / Extra large and English / বাংলা at the bottom):
+- **Today**: patients today, prescriptions this month, money collected, follow-ups due, who is with the doctor now, what needs attention, 14-day collection chart.
+- **Serial & queue**: walk-ins per chamber with serial numbers, fee from the chamber (free follow-up window applied), take fee (cash, bKash, Nagad, card), vitals by the assistant, call in, write Rx. **TV display** (`#/display`) shows "now serving" for the waiting room.
+- **Appointments**: book a serial for a later date, WhatsApp reminder, check in on the day.
+- **Prescriptions**: search and filter; each one can be printed, repeated, sent by WhatsApp, or checked by a pharmacy through the QR (`/v/<id>` on the portal, no login, patient shown by initials).
+- **Patients**: list and profile (visits and payments, vitals trend, allergies, network history from other doctors with the patient's OTP), edit, refer, certificate.
+- **Follow-ups**, **Diabetes & BP** register, **Referrals** (letter on the letterhead, tracked to completion).
+- **Earnings** (by chamber and month, after the centre's share, rent and expenses, printable statement) and **Settlement** (daily or monthly hand-over per chamber).
+- **Chambers & fees**, **Ready sets** (a disease's medicines, tests and advice in one tap; any prescription can be saved as one), **Certificates** (sick leave, fitness), **Settings** (letterhead, plain paper or printed pad).
+
+Practice data (chambers, queue, ready sets, profile...) is stored in `practice_records` and synced like the rest: saved on the computer first, the newest edit wins, shared with the doctor's assistants.
+
 ## Not done yet (before real patients)
 - TOTP 2FA for doctors and admins (column ready)
 - SQLCipher encryption of the desktop SQLite file

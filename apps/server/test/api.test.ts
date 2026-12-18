@@ -14,7 +14,7 @@ import { generics, medicines, staffUsers } from "../src/db/schema.js";
 import { hashPassword } from "../src/lib/password.js";
 
 let app: FastifyInstance;
-let docA = "", docB = "";
+let docA = "", docB = "", idA = "", idB = "";
 let para = { genericId: "", medicineId: "" }, amox = { genericId: "", medicineId: "" }, amoclav = { genericId: "", medicineId: "" };
 const PHONE = "01811" + String(Math.floor(Math.random() * 1e6)).padStart(6, "0");
 
@@ -45,6 +45,7 @@ beforeAll(async () => {
   amoclav = { genericId: combo!.id, medicineId: comboMed!.id };
   docA = (await call("POST", "/auth/staff/login", undefined, { phone: "01700000101", password: "pw" })).body.token;
   docB = (await call("POST", "/auth/staff/login", undefined, { phone: "01700000102", password: "pw" })).body.token;
+  idA = a!.id; idB = b!.id;
   expect(a && b && docA && docB).toBeTruthy();
 });
 afterAll(async () => { await app.close(); await sql.end(); });
@@ -142,5 +143,33 @@ describe("prescription flow", () => {
     expect(gen).toBe(4);
     const empty = await call("GET", `/sync/pull?after=${after}`, docA);
     expect(empty.body.prescriptions).toHaveLength(0);
+  });
+
+  it("practice data syncs to its doctor only, newest edit wins, and another doctor cannot write it", async () => {
+    const id = randomUUID();
+    const rec = (name: string, at: string) => ({ type: "practice", data: { id, ownerId: idA, kind: "chamber", data: { name }, deleted: false, clientUpdatedAt: at } });
+    const dev = randomUUID();
+    const push = (token: string, changes: object[]) => call("POST", "/sync/push", token, { deviceId: dev, changes });
+    expect((await push(docA, [rec("New name", "2026-01-02T00:00:00Z")])).body.results[0].status).toBe("ok");
+    // An older edit arriving late is ignored, not an error.
+    expect((await push(docA, [rec("Old name", "2026-01-01T00:00:00Z")])).body.results[0].status).toBe("ok");
+    const pullA = await call("GET", "/sync/pull?after=0&limit=5000", docA);
+    expect(pullA.body.practice.find((r: { id: string }) => r.id === id).data.name).toBe("New name");
+    const pullB = await call("GET", "/sync/pull?after=0&limit=5000", docB);
+    expect(pullB.body.practice.some((r: { id: string }) => r.id === id)).toBe(false);
+    expect((await push(docB, [{ ...rec("Hijack", "2026-02-01T00:00:00Z"), data: { ...rec("x", "2026-02-01T00:00:00Z").data, ownerId: idA } }])).body.results[0].code).toBe("FORBIDDEN");
+    expect(idB).toBeTruthy();
+  });
+
+  it("the public verify page confirms a real prescription and shows only initials", async () => {
+    const pid = randomUUID();
+    await call("POST", "/patients", docA, { id: pid, phone: "01911" + String(Math.floor(Math.random() * 1e6)).padStart(6, "0"), name: "Verify Person", gender: "female", ageYears: 30 });
+    const r = rx(pid, [item(para)]);
+    await call("POST", "/prescriptions", docA, r);
+    const ok = await call("GET", `/verify/${r.id}`);
+    expect(ok.body.valid).toBe(true);
+    expect(ok.body.patient.initials).toBe("V. P.");
+    expect(JSON.stringify(ok.body)).not.toContain("Verify Person");
+    expect((await call("GET", `/verify/${randomUUID()}`)).body.valid).toBe(false);
   });
 });

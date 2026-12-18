@@ -20,8 +20,10 @@ async function boot() {
   const pdb = drizzle(pg, { schema });
   await migrate(pdb, { migrationsFolder: process.env.MIGRATIONS_DIR ?? new URL("./drizzle", import.meta.url).pathname });
   const db = pdb as unknown as Db;
-  const { seedBase, seedDemoPatients } = await import("../db/seedData.js");
-  await seedDemoPatients(db, await seedBase(db));
+  const { seedBase, seedDemoPatients, seedDemoPractice } = await import("../db/seedData.js");
+  const ids = await seedBase(db);
+  await seedDemoPatients(db, ids);
+  await seedDemoPractice(db, ids);
   const { buildApp } = await import("../app.js");
   const app = await buildApp({ db, logger: false });
   await app.ready();

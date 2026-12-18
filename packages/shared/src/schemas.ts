@@ -38,6 +38,8 @@ export const Vitals = z.object({
   weightKg: z.number().optional(),
   tempF: z.number().optional(),
   spo2: z.number().optional(),
+  /** Blood sugar, mmol/L */
+  rbs: z.number().optional(),
 }).partial();
 
 export const PrescriptionInput = z.object({
@@ -61,11 +63,26 @@ export const AllergyInput = z.object({
   severity: z.enum(["mild", "moderate", "severe"]),
 });
 
+/**
+ * A doctor's practice data (chambers, queue visits, ready sets, profile, referrals, expenses...).
+ * Stored as a document per id; the newest clientUpdatedAt wins. Owned by one doctor and shared with their assistants.
+ */
+export const PRACTICE_KINDS = ["chamber", "visit", "set", "profile", "referral", "expense", "patientInfo", "advice", "settlement"] as const;
+export const PracticeInput = z.object({
+  id: z.string().uuid(),
+  ownerId: z.string().uuid(),
+  kind: z.enum(PRACTICE_KINDS),
+  data: z.record(z.unknown()),
+  deleted: z.boolean().default(false),
+  clientUpdatedAt: z.string().datetime({ offset: true }),
+});
+
 /** One change sent by a desktop app in a sync push. */
 export const SyncChange = z.discriminatedUnion("type", [
   z.object({ type: z.literal("patient"), data: PatientInput }),
   z.object({ type: z.literal("prescription"), data: PrescriptionInput }),
   z.object({ type: z.literal("allergy"), data: AllergyInput }),
+  z.object({ type: z.literal("practice"), data: PracticeInput }),
 ]);
 export const SyncPush = z.object({ deviceId: z.string().uuid(), changes: z.array(SyncChange).max(500) });
 
@@ -73,3 +90,4 @@ export type PatientInput = z.infer<typeof PatientInput>;
 export type PrescriptionInput = z.infer<typeof PrescriptionInput>;
 export type AllergyInput = z.infer<typeof AllergyInput>;
 export type SyncChange = z.infer<typeof SyncChange>;
+export type PracticeInput = z.infer<typeof PracticeInput>;

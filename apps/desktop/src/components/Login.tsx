@@ -25,16 +25,27 @@ export function Login() {
 
   return (
     <div className="login">
-      <form className="card stack" onSubmit={submit}>
-        <div className="brand"><img src={`${import.meta.env.BASE_URL}pharmus-mark.svg`} alt="" />Pharmus</div>
-        <p className="muted" style={{ margin: 0 }}>Doctor login. After the first login the app works offline.</p>
-        <label>Mobile number<input autoFocus value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01XXXXXXXXX" /></label>
-        <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-        <details><summary className="small muted">Server</summary><input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} /></details>
-        {import.meta.env.VITE_DEMO && <div className="small muted">Demo: doctor 01700000001 or 01700000002, password demo1234. Sample data only.</div>}
-        {error && <div className="alert">{error}</div>}
-        <button className="btn primary" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
-      </form>
+      <div className="art">
+        <div className="brand" style={{ color: "white" }}><img src={`${import.meta.env.BASE_URL}pharmus-mark.svg`} alt="" />Pharmus</div>
+        <h1>Write a prescription in under a minute.<br /><span className="bn" style={{ color: "#1FC690" }}>সহজে, দ্রুত, নিরাপদে।</span></h1>
+        <ul>
+          <li>Every patient's history from every Pharmus doctor, with their consent</li>
+          <li>Allergy alerts before you print, even for combination medicines</li>
+          <li>Works without internet: saves here first, uploads later</li>
+          <li>38,000+ DGDA medicines with company names</li>
+        </ul>
+      </div>
+      <div className="formside">
+        <form className="stack lg" onSubmit={submit}>
+          <div><h2 style={{ fontSize: "1.75rem" }}>Doctor login</h2><p className="muted" style={{ margin: ".25rem 0 0" }}>ডাক্তার ও সহকারী লগইন</p></div>
+          <label>Mobile number · মোবাইল নম্বর<input autoFocus inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01XXXXXXXXX" /></label>
+          <label>Password · পাসওয়ার্ড<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          {error && <div className="alert">{error}</div>}
+          <button className="btn primary big" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
+          {import.meta.env.VITE_DEMO && <div className="info small">Demo: doctor <b>01700000001</b>, password <b>demo1234</b>. Sample data only.</div>}
+          <details><summary className="small muted">Server</summary><input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} /></details>
+        </form>
+      </div>
     </div>
   );
 }
