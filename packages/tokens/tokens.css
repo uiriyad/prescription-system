@@ -1,6 +1,6 @@
 :root{
-  /* Pharmus brand, matched 1:1 to the reference style: lime actions, orange attention, charcoal buttons, 4px corners. */
-  --c-white:#FFFFFF;--c-green:#9CD653;--c-green-hover:#8FCB45;--c-pine:#5E9A2C;--c-charcoal:#333333;--c-dark:#363636;--c-heading:#242424;
+  /* Pharmus brand, matched 1:1 to the reference style: orange primary, lime accent, charcoal buttons, 4px corners. */
+  --c-white:#FFFFFF;--c-primary:#F27925;--c-primary-hover:#E06A17;--c-primary-soft:#FEF8F3;--c-primary-line:#F3E2D6;--c-green:#9CD653;--c-green-hover:#8FCB45;--c-pine:#5E9A2C;--c-charcoal:#333333;--c-dark:#363636;--c-heading:#242424;
   --c-orange:#F27925;--c-orange-ink:#F27925;--c-orange-soft:#FEF8F3;--c-orange-line:#F3E2D6;
   --c-alert:#D92D20;--c-alert-soft:#FEF0EF;--c-green-soft:#F5FCEB;--c-green-line:#CDE9A8;--c-line:#ECECEC;--c-muted:#737373;--c-muted2:#9E9E9E;
   --f-en:'DM Sans','Inter',system-ui,sans-serif;--f-bn:'Hind Siliguri','DM Sans',system-ui,sans-serif;

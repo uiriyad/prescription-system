@@ -2,7 +2,9 @@
 export const tokens = {
   color: {
     white: "#FFFFFF",
-    green: "#9CD653",      // primary: main buttons, active states
+    primary: "#F27925",    // primary: main buttons, focus, current item
+    primarySoft: "#FEF8F3",
+    green: "#9CD653",      // accent: success, synced, done
     pine: "#5E9A2C",       // brand text on light green, links
     dark: "#363636",       // dark buttons and surfaces
     orange: "#F27925",     // attention: badges, callouts, network history

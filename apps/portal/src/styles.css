@@ -4,9 +4,9 @@ html, body, #root { margin: 0; min-height: 100%; }
 body { font-family: var(--f-bn); color: var(--c-charcoal); background: #F7F7F5; font-size: 16px; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; color: inherit; }
 input, select { width: 100%; border: 1px solid var(--c-line); border-radius: var(--r-md); padding: 12px 14px; background: white; outline: none; margin-top: 6px; }
-input:focus, select:focus { border-color: var(--c-green); box-shadow: 0 0 0 3px var(--c-green-soft); }
+input:focus, select:focus { border-color: var(--c-primary); box-shadow: 0 0 0 3px var(--c-primary-soft); }
 label { display: block; font-size: 14px; font-weight: 600; color: var(--c-muted); }
-.btn { width: 100%; border: 0; border-radius: var(--r-md); padding: 13px 16px; font-weight: 700; cursor: pointer; background: var(--c-green); color: var(--c-white); }
+.btn { width: 100%; border: 0; border-radius: var(--r-md); padding: 13px 16px; font-weight: 700; cursor: pointer; background: var(--c-primary); color: var(--c-white); }
 .btn:disabled { opacity: .5; }
 .btn.light { background: white; color: var(--c-pine); border: 1px solid var(--c-line); }
 .btn.green { background: var(--c-green); color: var(--c-white); }
