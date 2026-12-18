@@ -7,6 +7,7 @@ import type { Patient, Visit, VisitType } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { Dialog, Empty, PageHead, PatientPicker, toast, useChamber } from "../components/Kit";
 import { ageText } from "../components/PatientPanel";
+import { docFor, sendSms, smsText, startVideo } from "../lib/extras";
 
 export const typeLabel = (x: VisitType) => (x === "new" ? t("New", "নতুন") : x === "report" ? t("Report", "রিপোর্ট") : t("Follow-up", "ফলো-আপ"));
 
@@ -17,6 +18,7 @@ export function Queue() {
   const [adding, setAdding] = useState<string | null>(route.query.get("new") ? (chambers[0]?.id ?? null) : null);
   const [pay, setPay] = useState<Visit | null>(null);
   const [vitals, setVitals] = useState<Visit | null>(null);
+  const [video, setVideo] = useState<Visit | null>(null);
   const all = todaysVisits(store);
   const waiting = all.filter((v) => v.status === "waiting").length, consult = all.filter((v) => v.status === "consult").length;
   // Chambers with patients today first; the others stay visible so a walk-in can be added anywhere.
@@ -47,6 +49,7 @@ export function Queue() {
       {adding !== null && <AddVisit chamberId={adding} onClose={() => setAdding(null)} />}
       {pay && <PayDialog v={pay} onClose={() => setPay(null)} />}
       {vitals && <VitalsDialog v={vitals} onClose={() => setVitals(null)} />}
+      {video && <VideoDialog v={video} onClose={() => setVideo(null)} />}
     </>
   );
 
@@ -61,6 +64,8 @@ export function Queue() {
         <div className="stack" style={{ gap: ".25rem" }}>
           <div className="row wrap"><span className="name">{p?.name}</span><span className="small muted">{p ? ageText(p) : ""}</span>
             <span className="tag">{typeLabel(v.type)}</span>
+            {v.source === "online" && <span className="tag blue">{t("Booked online", "অনলাইনে বুক")}</span>}
+            {v.videoUrl && <span className="tag green"><Icon name="video" size={14} />{t("Video", "ভিডিও")}</span>}
             {allergies.length > 0 && <span className="tag red"><Icon name="alert" size={14} />{allergies.map((a) => a.genericName).join(", ")}</span>}</div>
           <div className="small muted">
             {v.status === "waiting" && <>{t("Waiting", "অপেক্ষায়")} {num(minutesSince(v.checkedInAt))} {t("min", "মিনিট")}</>}
@@ -74,6 +79,10 @@ export function Queue() {
               : <span className="small" style={{ color: "var(--c-pine)", fontWeight: 600 }}>{v.fee ? `${t("Paid", "পরিশোধ")} ${money(v.paid)}${v.payMethod ? ` · ${v.payMethod}` : ""}` : t("No fee", "ফি নেই")}</span>}
             {v.status !== "done" && v.status !== "cancelled" && <button className="linkbtn" onClick={onVitals}>{t("Vitals", "ভাইটালস")}</button>}
             <a className="linkbtn" href={`#/patients/${v.patientId}`}>{t("History", "ইতিহাস")}</a>
+            {p && v.status !== "done" && v.status !== "cancelled" && <button className="linkbtn" onClick={async () => {
+              try { await sendSms(store, p.phone, smsText.serial(docFor(store, v.chamberId), v.serial, fmtDate(v.date), v.time), "serial", p.id); toast(t("Serial sent by SMS", "সিরিয়াল SMS এ পাঠানো হয়েছে")); } catch (e) { toast((e as Error).message); }
+            }}>{t("SMS serial", "সিরিয়াল SMS")}</button>}
+            {p && v.status !== "done" && v.status !== "cancelled" && <button className="linkbtn" onClick={() => setVideo(v)}>{t("Video call", "ভিডিও কল")}</button>}
           </div>
         </div>
         <div className="qactions">
@@ -96,6 +105,7 @@ function AddVisit({ chamberId, onClose }: { chamberId: string; onClose: () => vo
   const [patient, setPatient] = useState<Patient | null>(null);
   const [type, setType] = useState<VisitType>("new");
   const [paid, setPaid] = useState(true);
+  const [smsOn, setSmsOn] = useState(false);
   const chamber = store.practiceOne("chamber", cid);
   useEffect(() => { if (patient) setType(store.practice("visit").some((v) => v.patientId === patient.id && v.status === "done") ? "followUp" : "new"); }, [patient?.id]);
   const { fee, free } = patient ? feeFor(store, chamber, patient.id, type) : { fee: 0, free: false };
@@ -103,6 +113,7 @@ function AddVisit({ chamberId, onClose }: { chamberId: string; onClose: () => vo
     if (!patient || !cid) return;
     const v = await addVisit(store, { chamberId: cid, patientId: patient.id, type, paid: paid ? fee : 0 });
     toast(`${patient.name} · ${t("serial", "সিরিয়াল")} ${num(v.serial)}`);
+    if (smsOn) sendSms(store, patient.phone, smsText.serial(docFor(store, cid), v.serial, fmtDate(v.date)), "serial", patient.id).catch((e) => toast((e as Error).message));
     onClose();
   };
   return (
@@ -117,6 +128,7 @@ function AddVisit({ chamberId, onClose }: { chamberId: string; onClose: () => vo
           <div className="seg">{(["new", "followUp", "report"] as VisitType[]).map((x) => <button key={x} className={type === x ? "on" : ""} onClick={() => setType(x)}>{typeLabel(x)}</button>)}</div></div>
         <div className="row"><div className="grow"><div className="section-title">{t("Fee", "ফি")}</div><b style={{ fontSize: "1.5rem" }}>{money(fee)}</b> {free && <span className="tag green">{t("Free follow-up", "ফ্রি ফলো-আপ")} ({num(chamber!.freeFollowUpDays)} {t("days", "দিন")})</span>}</div>
           {fee > 0 && <label className="row" style={{ margin: 0, gap: ".5rem" }}><input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} style={{ width: "1.25rem", minHeight: "1.25rem" }} />{t("Paid now", "এখন দিয়েছেন")}</label>}</div>
+        <label className="row" style={{ margin: 0, gap: ".5rem" }}><input type="checkbox" checked={smsOn} onChange={(e) => setSmsOn(e.target.checked)} style={{ width: "1.25rem", minHeight: "1.25rem" }} />{t("Send the serial number by SMS", "সিরিয়াল নম্বর SMS এ পাঠান")}</label>
       </>}
     </Dialog>
   );
@@ -183,5 +195,29 @@ export function QueueDisplay() {
         })}
       </div>
     </div>
+  );
+}
+
+/** Video consult: a private room link for this visit. Open it here, and send it to the patient by SMS or WhatsApp. */
+export function VideoDialog({ v, onClose }: { v: Visit; onClose: () => void }) {
+  const { store } = useApp();
+  const p = store.get("patients", v.patientId);
+  const [url, setUrl] = useState(v.videoUrl ?? "");
+  useEffect(() => { if (!url) void startVideo(store, v).then(setUrl); }, []);
+  if (!p) return null;
+  const msg = smsText.video(docFor(store, v.chamberId), url, v.time);
+  return (
+    <Dialog title={`${t("Video consult", "ভিডিও কনসাল্ট")} · ${p.name}`} onClose={onClose} foot={<>
+      <a className="btn" href={`https://wa.me/${p.phone.replace("+", "")}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" />WhatsApp</a>
+      <button className="btn" disabled={!url} onClick={async () => { try { await sendSms(store, p.phone, msg, "video", p.id); toast(t("Link sent by SMS", "লিংক SMS এ পাঠানো হয়েছে")); } catch (e) { toast((e as Error).message); } }}><Icon name="message" />{t("Send link by SMS", "লিংক SMS এ পাঠান")}</button>
+      <a className="btn green" href={url} target="_blank" rel="noreferrer" onClick={() => updateVisit(store, v, { status: "consult", calledAt: new Date().toISOString() })}><Icon name="video" />{t("Start video call", "ভিডিও কল শুরু")}</a>
+    </>}>
+      <div className="stack">
+        <div className="small muted">{t("A private room for this visit. The patient opens the link on their phone; no app or account needed.", "এই ভিজিটের জন্য আলাদা রুম। রোগী ফোনে লিংক খুললেই হবে, কোনো অ্যাপ বা অ্যাকাউন্ট লাগবে না।")}</div>
+        <div className="row" style={{ gap: ".5rem" }}><input readOnly value={url} className="grow" onFocus={(e) => e.target.select()} />
+          <button className="btn small" onClick={async () => { await navigator.clipboard.writeText(url); toast(t("Link copied", "লিংক কপি হয়েছে")); }}><Icon name="link" size={14} />{t("Copy", "কপি")}</button></div>
+        <div className="small muted">{t("After the call, write the prescription as usual. Tap SMS on the prescription to send it.", "কল শেষে যথারীতি প্রেসক্রিপশন লিখুন। প্রেসক্রিপশনের SMS বোতামে চাপ দিয়ে পাঠিয়ে দিন।")}</div>
+      </div>
+    </Dialog>
   );
 }

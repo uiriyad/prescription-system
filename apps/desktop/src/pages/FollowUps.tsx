@@ -1,6 +1,7 @@
 import { useApp } from "../lib/context";
 import { addVisit, today } from "../lib/actions";
 import { followUps } from "../lib/insights";
+import { sendSms } from "../lib/extras";
 import { fmtDate, go, num, phoneText, t } from "../lib/ui";
 import { Icon } from "../components/Icon";
 import { Empty, PageHead, toast, useChamber } from "../components/Kit";
@@ -33,6 +34,7 @@ export function FollowUps() {
                   <td>{rx.diagnosis || "—"}</td>
                   <td>{fmtDate(due)} {state === "overdue" && <span className="tag amber">{num(days)} {t("days late", "দিন পার")}</span>}</td>
                   <td className="right nowrap">
+                    <button className="btn small" onClick={async () => { try { await sendSms(store, p.phone, msg(p.name, due), "reminder", p.id); toast(t("Reminder sent by SMS", "SMS রিমাইন্ডার পাঠানো হয়েছে")); } catch (e) { toast((e as Error).message); } }}>SMS</button>
                     <a className="btn small" href={`https://wa.me/${p.phone.replace("+", "")}?text=${encodeURIComponent(msg(p.name, due))}`} target="_blank" rel="noreferrer">WhatsApp</a>
                     <a className="btn small ghost" href={`tel:${p.phone}`}><Icon name="phone" size={16} /></a>
                     {current && <button className="btn small" onClick={async () => { await addVisit(store, { chamberId: current.id, patientId: p.id, type: "followUp", date: today(1), booked: true, time: "19:00" }); toast(t("Booked for tomorrow", "আগামীকালের জন্য বুক হয়েছে")); }}>{t("Book", "বুক")}</button>}

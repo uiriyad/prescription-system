@@ -20,6 +20,12 @@ import { Certificates } from "./pages/Certificates";
 import { Referrals } from "./pages/Referrals";
 import { Settings } from "./pages/Settings";
 import { Compose } from "./pages/Compose";
+import { LabReports } from "./pages/LabReports";
+import { Team } from "./pages/Team";
+import { Messages } from "./pages/Messages";
+import { Vaccines } from "./pages/Vaccines";
+import { AdviceLibrary } from "./pages/AdviceLibrary";
+import { Reports } from "./pages/Reports";
 
 export function App() {
   const { store, sync } = useApp();
@@ -74,6 +80,12 @@ function Page() {
     case "certificates": return <Certificates />;
     case "referrals": return <Referrals />;
     case "settings": return <Settings />;
+    case "lab": return <LabReports />;
+    case "team": return <Team />;
+    case "sms": return <Messages />;
+    case "vaccines": return <Vaccines />;
+    case "advice": return <AdviceLibrary />;
+    case "reports": return <Reports />;
     case "rx": return <Compose key={r.query.toString()} />;
     default: return <Today />;
   }
@@ -88,6 +100,7 @@ function Sidebar({ path, closed }: { path: string; closed: boolean }) {
   const overdue = followUps(store).filter((f) => f.state === "overdue").length;
   const unsettled = periods(store).filter((p) => isOpen(p) && isPast(p)).length;
   const profile = store.practice("profile")[0];
+  const newReports = store.practice("labReport").filter((r) => !r.seen).length;
   const item = (to: string, icon: IconName, label: string, badge?: number, green?: boolean) => (
     <a href={"#" + to} className={path.startsWith(to) ? "on" : ""} title={closed ? label : undefined} aria-current={path.startsWith(to) ? "page" : undefined}>
       <Icon name={icon} /><span className="hide-closed">{label}</span>
@@ -115,18 +128,24 @@ function Sidebar({ path, closed }: { path: string; closed: boolean }) {
         {item("/queue", "queue", t("Serial & queue", "সিরিয়াল ও লাইন"), waiting, true)}
         {item("/appointments", "calendar", t("Appointments", "অ্যাপয়েন্টমেন্ট"))}
         {item("/prescriptions", "rx", t("Prescriptions", "প্রেসক্রিপশন"))}
+        {item("/lab", "flask", t("Lab reports", "ল্যাব রিপোর্ট"), newReports, true)}
+        {item("/sms", "message", t("SMS", "এসএমএস"))}
         <div className="nav-group hide-closed">{t("Patients", "রোগী")}</div>
         {item("/patients", "users", t("All patients", "সব রোগী"))}
         {item("/followups", "bell", t("Follow-ups", "ফলো-আপ"), overdue)}
         {item("/chronic", "heart", t("Diabetes & BP", "ডায়াবেটিস ও প্রেসার"))}
-        {item("/referrals", "send", t("Referrals", "রেফারেল"))}
+        {item("/referrals", "link", t("Referrals", "রেফারেল"))}
+        {item("/vaccines", "syringe", t("Vaccines (EPI)", "টিকা (ইপিআই)"))}
         <div className="nav-group hide-closed">{t("Money", "হিসাব")}</div>
         {item("/earnings", "wallet", t("Earnings", "আয়"))}
         {item("/settlement", "settle", t("Settlement", "হিসাব মেলানো"), unsettled)}
+        {item("/reports", "chart", t("Reports & export", "রিপোর্ট ও এক্সপোর্ট"))}
         <div className="nav-group hide-closed">{t("Setup", "সেটআপ")}</div>
         {item("/chambers", "building", t("Chambers & fees", "চেম্বার ও ফি"))}
         {item("/sets", "layers", t("Ready sets", "রেডি সেট"))}
+        {item("/advice", "book", t("Advice library", "উপদেশ লাইব্রেরি"))}
         {item("/certificates", "award", t("Certificates", "সার্টিফিকেট"))}
+        {user.role === "doctor" && item("/team", "user", t("Team", "টিম"))}
         {item("/settings", "settings", t("Settings", "সেটিংস"))}
       </nav>
       <div className="side-bottom hide-closed">

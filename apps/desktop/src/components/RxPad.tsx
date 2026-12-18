@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { doseInstructionBn, parseDose, searchTests } from "@rx/shared";
-import { allergyAlertsFor, emptyDraft, savePractice, savePrescription, updateVisit, uuid, type Draft } from "../lib/actions";
+import { allergyAlertsFor, emptyDraft, removePractice, savePractice, savePrescription, updateVisit, uuid, type Draft } from "../lib/actions";
+import { askAi, checkItems, suggestFromHistory, type AiAnswer } from "../lib/extras";
+import { Icon } from "./Icon";
 import { useApp } from "../lib/context";
 import { habits } from "../lib/habits";
 import { parseQuick } from "../lib/quick";
-import type { Item, ReadySet, Timing } from "../lib/types";
+import type { Item, ReadySet, RxDraft, Timing } from "../lib/types";
 import { go, t } from "../lib/ui";
 import { toast } from "./Kit";
 import { ChipField } from "./ChipField";
@@ -30,7 +32,28 @@ export function RxPad({ patientId, initial, visitId }: { patientId: string; init
   const { store, sync } = useApp();
   const patient = store.get("patients", patientId)!;
   const visit = visitId ? store.practiceOne("visit", visitId) : undefined;
-  const [d, setD] = useState<UiDraft>(() => { const x = fromDraft(initial ?? emptyDraft()); return visit?.vitals ? { ...x, vitals: { ...visit.vitals, ...x.vitals } } : x; });
+  // A draft left for this patient (and this serial) is picked up again, so nothing typed is lost.
+  const saved = useMemo(() => store.practice("draft").filter((x) => x.patientId === patientId && (x.visitId ?? null) === (visitId ?? null)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0], []);
+  const draftId = useRef(saved?.id ?? uuid());
+  const [resumed, setResumed] = useState(!initial && !!saved);
+  const [d, setD] = useState<UiDraft>(() => {
+    if (!initial && saved) return saved.draft as UiDraft;
+    const x = fromDraft(initial ?? emptyDraft()); return visit?.vitals ? { ...x, vitals: { ...visit.vitals, ...x.vitals } } : x;
+  });
+  const [ai, setAi] = useState<AiAnswer | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiErr, setAiErr] = useState("");
+  const dirty = useRef(false);
+  const update = (next: UiDraft | ((x: UiDraft) => UiDraft)) => { dirty.current = true; setD(next); };
+  useEffect(() => {
+    if (!dirty.current) return;
+    const empty = !d.items.length && !d.diagnosis.length && !d.complaints.length;
+    const h = setTimeout(() => {
+      if (empty) { const cur = store.practiceOne("draft", draftId.current); if (cur) void removePractice(store, "draft", cur); return; }
+      void savePractice(store, "draft", { id: draftId.current, patientId, visitId: visitId ?? null, draft: d, updatedAt: new Date().toISOString() } satisfies RxDraft);
+    }, 1500);
+    return () => clearTimeout(h);
+  }, [d]);
   const [error, setError] = useState("");
   const lh = letterheadOf(store, visit?.chamberId);
   const sets = store.practice("set").sort((a, b) => a.name.localeCompare(b.name));
@@ -40,12 +63,34 @@ export function RxPad({ patientId, initial, visitId }: { patientId: string; init
   const draft = toDraft(d);
   const alerts = allergyAlertsFor(store, patientId, d.items);
   const dupes = duplicateGenerics(d.items, (id) => store.genericParts(id));
+  const age = patient.dateOfBirth ? Math.floor((Date.now() - Date.parse(patient.dateOfBirth)) / 31_557_600_000) : patient.ageYears;
+  const safety = useMemo(() => checkItems(d.items, age), [d.items, age]);
+  const ideas = useMemo(() => suggestFromHistory(store, d.diagnosis.join(", "), d.items.map((i) => i.genericId)), [d.diagnosis.join(","), d.items.length]);
+  const library = store.practice("advice").sort((a, b) => (a.group ?? "").localeCompare(b.group ?? ""));
+  const addGeneric = (name: string, dose: string, timing: Timing, days: number | null) => {
+    const m = store.searchMedicines(name, h.meds, 1)[0];
+    if (!m) { toast(t(`${name} is not in the medicine list`, `${name} ওষুধের তালিকায় নেই`)); return; }
+    update((x) => ({ ...x, items: [...x.items, { id: uuid(), medicineId: m.id, genericId: m.genericId, genericName: m.genericName, brandText: [m.brandName, m.strength].filter(Boolean).join(" "), dose, timing, durationDays: days }] }));
+  };
+  const runAi = async () => {
+    setAiBusy(true); setAiErr("");
+    try {
+      setAi(await askAi(store, { diagnosis: d.diagnosis.join(", "), complaints: d.complaints.join(", "), ageYears: age ?? null, gender: patient.gender, weightKg: d.vitals.weightKg ?? null,
+        allergies: allergies.map((a) => a.genericName ?? ""), current: d.items.map((i) => ({ brand: i.brandText, generic: i.genericName, dose: i.dose, days: i.durationDays })) }));
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      setAiErr(code === "AI_OFF" ? t("Online AI is not switched on for this server yet. The checks above work without it.", "এই সার্ভারে অনলাইন AI এখনো চালু হয়নি। উপরের চেকগুলো এমনিতেই কাজ করে।") : (e as Error).message);
+    }
+    setAiBusy(false);
+  };
   const needsReason = alerts.filter((a) => !d.items.find((i) => i.genericId === a.item.genericId)?.allergyOverrideReason?.trim()).length;
 
   const save = async (print: boolean) => {
     setError("");
     try {
       const rx = await savePrescription(store, patientId, draft);
+      dirty.current = false;
+      const cur = store.practiceOne("draft", draftId.current); if (cur) await removePractice(store, "draft", cur);
       if (visit) await updateVisit(store, visit, { status: "done", prescriptionId: rx.id, doneAt: new Date().toISOString() });
       void sync.run();
       if (print) printPrescription(rx, patient, lh);
@@ -63,7 +108,7 @@ export function RxPad({ patientId, initial, visitId }: { patientId: string; init
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const setItem = (id: string, patch: Partial<Item>) => setD((x) => ({ ...x, items: x.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
+  const setItem = (id: string, patch: Partial<Item>) => update((x) => ({ ...x, items: x.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
   const fromHistory = (list: string[]) => (q: string) => list.filter((x) => x.toLowerCase().includes(q.toLowerCase())).map((label) => ({ label, hint: "used before" }));
 
   return (
@@ -71,27 +116,29 @@ export function RxPad({ patientId, initial, visitId }: { patientId: string; init
       <div className="compose-main">
         {allergies.length > 0 && <div className="alert">⚠ Do not give: {allergies.map((a) => <span key={a.id}><strong>{a.genericName}</strong> ({a.reaction}) </span>)}</div>}
 
+        {resumed && <div className="note-bar row"><Icon name="draft" size={16} /><span className="grow small">{t("Your unsaved draft for this patient is back.", "এই রোগীর না-সেভ করা ড্রাফট ফিরিয়ে আনা হয়েছে।")}</span>
+          <button className="btn small" onClick={() => { setResumed(false); dirty.current = true; setD(fromDraft(emptyDraft())); }}>{t("Start fresh", "নতুন করে শুরু")}</button></div>}
         {sets.length > 0 && <div className="sets"><span className="cf-label" style={{ padding: 0 }}>{t("Ready sets", "রেডি সেট")}</span>
-          {sets.map((s) => <button key={s.id} className="chip" title={t("Adds its medicines, tests and advice", "এর ওষুধ, টেস্ট ও উপদেশ যোগ হবে")} onClick={() => setD((x) => applySet(x, s, (id) => store.genericName(id)))}>+ {s.name}</button>)}</div>}
+          {sets.map((s) => <button key={s.id} className="chip" title={t("Adds its medicines, tests and advice", "এর ওষুধ, টেস্ট ও উপদেশ যোগ হবে")} onClick={() => update((x) => applySet(x, s, (id) => store.genericName(id)))}>+ {s.name}</button>)}</div>}
         <section className="block">
-          <ChipField label="Complaints" values={d.complaints} onChange={(v) => setD({ ...d, complaints: v })} suggest={fromHistory(h.complaints)} placeholder="Fever 3 days, cough…" />
+          <ChipField label="Complaints" values={d.complaints} onChange={(v) => update({ ...d, complaints: v })} suggest={fromHistory(h.complaints)} placeholder="Fever 3 days, cough…" />
           <div className="vitals-row">
             {VITALS.map(([k, l, unit]) => (
               <label key={k} className="vital">{l || "\u00a0"}
                 <span className="vinput"><input inputMode="decimal" aria-label={`${l || "BP"} ${unit}`} value={d.vitals[k] ?? ""} onChange={(e) => {
                   const v = e.target.value; const vitals = { ...d.vitals };
                   if (v === "" || Number.isNaN(Number(v))) delete vitals[k]; else vitals[k] = Number(v);
-                  setD({ ...d, vitals });
+                  update({ ...d, vitals });
                 }} /><em>{unit}</em></span>
               </label>
             ))}
           </div>
-          <ChipField label="Diagnosis" values={d.diagnosis} onChange={(v) => setD({ ...d, diagnosis: v })} suggest={fromHistory(h.diagnosis)} placeholder="Diagnosis" />
+          <ChipField label="Diagnosis" values={d.diagnosis} onChange={(v) => update({ ...d, diagnosis: v })} suggest={fromHistory(h.diagnosis)} placeholder="Diagnosis" />
         </section>
 
         <section className="block meds">
           <div className="block-head"><span className="rx-mark">℞</span><span className="muted small">Type brand or generic. Add the dose in the same line: <code>napa 1+0+1 5d</code></span></div>
-          <QuickAdd inputRef={addRef} usage={h.meds} allergic={new Set(allergies.flatMap((a) => [a.genericId]))} onAdd={(it) => setD((x) => ({ ...x, items: [...x.items, it] }))} />
+          <QuickAdd inputRef={addRef} usage={h.meds} allergic={new Set(allergies.flatMap((a) => [a.genericId]))} onAdd={(it) => update((x) => ({ ...x, items: [...x.items, it] }))} />
           {d.items.length === 0 && <div className="empty-meds muted small">No medicines yet. Your most used medicines rise to the top as you prescribe.</div>}
           {d.items.map((it, n) => {
             const hit = alerts.find((a) => a.item.genericId === it.genericId);
@@ -120,25 +167,50 @@ export function RxPad({ patientId, initial, visitId }: { patientId: string; init
                     <button key={t} className={it.timing === t ? "on" : ""} onClick={() => setItem(it.id, { timing: t })}>{t === "before_food" ? "আগে" : t === "after_food" ? "পরে" : "যেকোনো"}</button>))}</div>
                   <div className="chips">{DAYS.map((x) => <button key={String(x)} className={"chip" + (it.durationDays === x ? " on" : "")} onClick={() => setItem(it.id, { durationDays: x })}>{x == null ? "চলবে" : x === 30 ? "১ মাস" : `${x}d`}</button>)}</div>
                 </div>
-                <button className="btn small ghost" title="Remove" onClick={() => setD({ ...d, items: d.items.filter((i) => i.id !== it.id) })}>✕</button>
+                <button className="btn small ghost" title="Remove" onClick={() => update({ ...d, items: d.items.filter((i) => i.id !== it.id) })}>✕</button>
               </div>
             );
           })}
         </section>
 
+        {(d.items.length > 0 || ideas.length > 0 || d.diagnosis.length > 0) && <section className="block ai-block">
+          <div className="row" style={{ gap: ".5rem" }}>
+            <Icon name="sparkle" size={18} /><b className="grow">{t("Smart check", "স্মার্ট চেক")}</b>
+            <button className="btn small" disabled={aiBusy || (!d.diagnosis.length && !d.items.length)} onClick={runAi}>{aiBusy ? t("Asking AI…", "AI কে জিজ্ঞেস করা হচ্ছে…") : t("Ask AI (online)", "AI কে জিজ্ঞেস (অনলাইন)")}</button>
+          </div>
+          {d.items.length > 0 && (safety.length === 0
+            ? <div className="small ok-line">✓ {t("No interactions, duplicates or dose problems found", "কোনো ইন্টারঅ্যাকশন, ডুপ্লিকেট বা ডোজের সমস্যা পাওয়া যায়নি")}</div>
+            : safety.map((w, i) => <div key={i} className={"warn-line " + w.level}>{w.level === "high" ? "⚠" : "•"} {w.text}</div>))}
+          {ideas.length > 0 && <div className="row wrap" style={{ gap: ".4rem", marginTop: ".5rem" }}>
+            <span className="small muted">{t("You usually write:", "আপনি সাধারণত লেখেন:")}</span>
+            {ideas.map((s) => <button key={s.genericId} className="chip" title={s.why} onClick={() => update((x) => ({ ...x, items: [...x.items, { id: uuid(), medicineId: s.medicineId, genericId: s.genericId, genericName: s.genericName, brandText: s.brandText, dose: s.dose, timing: s.timing, durationDays: s.durationDays }] }))}>+ {s.brandText} <span className="muted">{s.dose}</span></button>)}
+          </div>}
+          {ai && <div className="ai-answer">
+            {ai.warnings.map((w, i) => <div key={i} className={"warn-line " + w.level}>{w.level === "high" ? "⚠" : "•"} {w.text}</div>)}
+            {ai.suggestions.length > 0 && <div className="row wrap" style={{ gap: ".4rem", marginTop: ".4rem" }}><span className="small muted">AI:</span>
+              {ai.suggestions.map((s, i) => <button key={i} className="chip" title={s.why} onClick={() => addGeneric(s.generic, s.dose, s.timing, s.days || null)}>+ {s.generic} <span className="muted">{s.dose} · {s.days}d</span></button>)}</div>}
+            <div className="tiny muted" style={{ marginTop: ".35rem" }}>{t("AI suggestions are a second opinion. You decide what to prescribe. No name or phone number is sent.", "AI এর পরামর্শ দ্বিতীয় মতামত মাত্র। কী লিখবেন তা আপনি ঠিক করবেন। নাম বা ফোন নম্বর পাঠানো হয় না।")}</div>
+          </div>}
+          {aiErr && <div className="small muted" style={{ marginTop: ".4rem" }}>{aiErr}</div>}
+        </section>}
+
         <section className="block">
-          <ChipField label="Tests" values={d.tests} onChange={(v) => setD({ ...d, tests: v })} placeholder="CBC, RBS, USG…"
+          <ChipField label="Tests" values={d.tests} onChange={(v) => update({ ...d, tests: v })} placeholder="CBC, RBS, USG…"
             suggest={(q) => [...h.tests.filter((x) => x.toLowerCase().startsWith(q.toLowerCase())).map((label) => ({ label, hint: "used before" })),
               ...searchTests(q).map((t) => ({ label: t.name, hint: t.group }))]} />
-          <ChipField label="Advice" className="bn" values={d.advice} onChange={(v) => setD({ ...d, advice: v })} placeholder="পরামর্শ লিখুন বা বেছে নিন"
-            suggest={(q) => [...new Set([...h.advice, ...ADVICE_BN])].filter((x) => x.includes(q)).map((label) => ({ label }))} />
+          <ChipField label="Advice" className="bn" values={d.advice} onChange={(v) => update({ ...d, advice: v })} placeholder="পরামর্শ লিখুন বা বেছে নিন"
+            suggest={(q) => [...new Set([...library.map((a) => a.text), ...h.advice, ...ADVICE_BN])].filter((x) => x.includes(q)).map((label) => ({ label }))} />
+          {library.length > 0 && <div className="row wrap adv-chips">
+            {library.slice(0, 14).map((a) => { const on = d.advice.includes(a.text); return <button key={a.id} className={"chip bn" + (on ? " on" : "")} onClick={() => update({ ...d, advice: on ? d.advice.filter((x) => x !== a.text) : [...d.advice, a.text] })}>{on ? "✓ " : "+ "}{a.text}</button>; })}
+            <a className="small" href="#/advice">{t("Edit library", "লাইব্রেরি এডিট")}</a>
+          </div>}
           <div className="row follow">
             <span className="cf-label">Follow-up</span>
             {FOLLOW.map((n) => {
               const date = new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-              return <button key={n} className={"chip" + (d.followUpDate === date ? " on" : "")} onClick={() => setD({ ...d, followUpDate: d.followUpDate === date ? null : date })}>{n} days</button>;
+              return <button key={n} className={"chip" + (d.followUpDate === date ? " on" : "")} onClick={() => update({ ...d, followUpDate: d.followUpDate === date ? null : date })}>{n} days</button>;
             })}
-            <input type="date" aria-label="Follow-up date" style={{ width: 160 }} value={d.followUpDate ?? ""} onChange={(e) => setD({ ...d, followUpDate: e.target.value || null })} />
+            <input type="date" aria-label="Follow-up date" style={{ width: 160 }} value={d.followUpDate ?? ""} onChange={(e) => update({ ...d, followUpDate: e.target.value || null })} />
           </div>
         </section>
 

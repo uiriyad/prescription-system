@@ -5,8 +5,13 @@ import { api } from "../lib/api";
 import { useApp, useSyncState } from "../lib/context";
 import type { Gender, Patient } from "../lib/types";
 
-export const ageText = (p: Pick<Patient, "ageYears" | "dateOfBirth">) =>
-  p.dateOfBirth ? `${Math.floor((Date.now() - new Date(p.dateOfBirth).getTime()) / 31_557_600_000)}y` : p.ageYears != null ? `${p.ageYears}y` : "";
+export const ageText = (p: Pick<Patient, "ageYears" | "dateOfBirth">) => {
+  if (!p.dateOfBirth) return p.ageYears != null ? `${p.ageYears}y` : "";
+  const days = Math.floor((Date.now() - new Date(p.dateOfBirth).getTime()) / 86_400_000);
+  if (days < 60) return `${Math.floor(days / 7)}w`;
+  if (days < 730) return `${Math.floor(days / 30.44)}m`;
+  return `${Math.floor(days / 365.25)}y`;
+};
 const genderText = (g: Gender) => (g === "male" ? "M" : g === "female" ? "F" : "O");
 
 export function PatientPanel({ selected, onSelect }: { selected: string | null; onSelect: (id: string) => void }) {

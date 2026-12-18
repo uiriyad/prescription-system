@@ -21,7 +21,7 @@ export function printNode(node: ReactNode) {
   setTimeout(() => { window.print(); root.unmount(); }, 200);
 }
 
-export type Letterhead = { profile?: Profile; chamber?: Chamber; doctorName: string };
+export type Letterhead = { profile?: Profile; chamber?: Chamber; chambers?: Chamber[]; doctorName: string };
 export const printPrescription = (rx: Prescription, p: Patient, lh: Letterhead) => printNode(<RxPrint rx={rx} p={p} lh={lh} />);
 
 export function QrSvg({ text, size = 64 }: { text: string; size?: number }) {
@@ -32,22 +32,58 @@ export function QrSvg({ text, size = 64 }: { text: string; size?: number }) {
   return <svg width={size} height={size} viewBox={`-1 -1 ${n + 2} ${n + 2}`} shapeRendering="crispEdges" aria-label="QR code"><rect x={-1} y={-1} width={n + 2} height={n + 2} fill="#fff" /><path d={d} fill="#000" /></svg>;
 }
 
-/** Letterhead used by prescriptions, certificates and referral letters. On a pre-printed pad only the space is kept. */
+/**
+ * Letterhead used by prescriptions, certificates and referral letters, laid out from the doctor's design
+ * (Settings → Letterhead designer). On a pre-printed pad only the space is kept.
+ */
 export function Head({ lh }: { lh: Letterhead }) {
   const pf = lh.profile;
   if (pf?.padMode === "pad") return <div style={{ height: `${pf.padTopMm ?? 40}mm` }} />;
+  const d = pf?.letterhead ?? {};
+  const color = pf?.headerColor ?? "#2F5410";
+  const layout = d.layout ?? "split";
+  const band = d.band ?? "line";
+  const showBn = d.showBn !== false, showBmdc = d.showBmdc !== false;
+  const logo = d.logo ? <img src={d.logo} alt="" style={{ height: `${d.logoSize ?? 18}mm`, width: "auto", objectFit: "contain" }} /> : null;
+  const who = (
+    <div style={{ minWidth: layout === "split" ? "42%" : undefined }}>
+      <div className="dn" style={{ fontSize: `${d.nameSize ?? 19}px` }}>{pf?.nameEn || lh.doctorName}</div>
+      {pf?.degrees && <div><b>{pf.degrees}</b></div>}
+      {pf?.designation && <div>{pf.designation}</div>}
+      {pf?.specialty && layout !== "split" && <div>{pf.specialty}</div>}
+      {showBmdc && pf?.bmdcNo && <div>BMDC Reg. No: {pf.bmdcNo}</div>}
+    </div>
+  );
+  const bn = showBn && pf?.nameBn ? <div className="bn"><div className="dn" style={{ fontSize: `${(d.nameSize ?? 19) - 1}px` }}>{pf.nameBn}</div></div> : null;
+  const chambers = d.showChambers && lh.chambers?.length ? lh.chambers : lh.chamber ? [lh.chamber] : [];
+  const where = chambers.length === 1
+    ? <><b>{chambers[0]!.name}</b><div>{chambers[0]!.address}</div><div>{chambers[0]!.schedule}</div>{chambers[0]!.phone && <div>☎ {chambers[0]!.phone}</div>}</>
+    : chambers.length ? null : pf?.phone ? <div>☎ {pf.phone}</div> : null;
+  const many = chambers.length > 1 && (
+    <div className="lh-chambers">{chambers.map((c) => <div key={c.id}><b>{c.name}</b>{c.area ? `, ${c.area}` : ""}<br />{c.schedule}{c.phone ? ` · ☎ ${c.phone}` : ""}</div>)}</div>
+  );
+  const cls = `head lh-${layout} band-${band}${d.font === "serif" ? " serif" : ""}`;
+  const style = { ["--hc" as string]: color };
+  if (layout === "center") return (
+    <div className={cls} style={style}>
+      <div className="lh-center">{logo}{who}{bn}{where && <div className="lh-where">{where}</div>}</div>
+      {many}
+    </div>
+  );
+  if (layout === "left") return (
+    <div className={cls} style={style}>
+      <div className="lh-row">{logo}<div className="grow">{who}{bn}</div><div style={{ textAlign: "right" }}>{where}</div></div>
+      {many}
+    </div>
+  );
   return (
-    <div className="head" style={{ ["--hc" as string]: pf?.headerColor ?? "#2F5410" }}>
-      <div>
-        <div className="dn">{pf?.nameEn || lh.doctorName}</div>
-        {pf?.degrees && <div><b>{pf.degrees}</b></div>}
-        {pf?.designation && <div>{pf.designation}</div>}
-        {pf?.bmdcNo && <div>BMDC Reg. No: {pf.bmdcNo}</div>}
+    <div className={cls} style={style}>
+      <div className="lh-row">
+        {logo}{who}
+        {bn && <div style={{ textAlign: "center", alignSelf: "center", flex: 1 }}>{bn}</div>}
+        <div style={{ textAlign: "right", marginLeft: "auto" }}>{where}</div>
       </div>
-      {pf?.nameBn && <div className="bn" style={{ textAlign: "center", alignSelf: "center" }}><div className="dn">{pf.nameBn}</div></div>}
-      <div style={{ textAlign: "right" }}>
-        {lh.chamber ? <><b>{lh.chamber.name}</b><div>{lh.chamber.address}</div><div>{lh.chamber.schedule}</div>{lh.chamber.phone && <div>☎ {lh.chamber.phone}</div>}</> : pf?.phone && <div>☎ {pf.phone}</div>}
-      </div>
+      {many}
     </div>
   );
 }
@@ -56,7 +92,7 @@ export function RxPrint({ rx, p, lh }: { rx: Prescription; p: Patient; lh: Lette
   const v = rx.vitals;
   const real = rx.id !== "preview";
   return (
-    <div className="rx-print">
+    <div className="rx-print" style={lh.profile?.letterhead?.marginMm != null ? { padding: `${lh.profile.letterhead.marginMm}mm` } : undefined}>
       <Head lh={lh} />
       <div className="ptline">
         <span><b>Name:</b> {p.name}</span><span><b>Age:</b> {ageText(p)}</span><span><b>Sex:</b> {p.gender === "male" ? "M" : p.gender === "female" ? "F" : "O"}</span>
@@ -83,6 +119,7 @@ export function RxPrint({ rx, p, lh }: { rx: Prescription; p: Patient; lh: Lette
           <div className="sign">______________________<br />{lh.profile?.nameEn || lh.doctorName}</div>
         </div>
       </div>
+      {lh.profile?.letterhead?.footer && <div className="lh-footer">{lh.profile.letterhead.footer}</div>}
       <footer>
         <span className="bn">এই প্রেসক্রিপশন {p.phone.replace("+88", "")} নম্বরে জমা আছে। এই নম্বর দিয়ে লগইন করে সব প্রেসক্রিপশন দেখুন।</span>
         {real ? <span className="verify"><span>Scan to verify<br />Pharmus</span><QrSvg text={verifyUrl(rx.id)} size={58} /></span> : <span>Pharmus</span>}
@@ -96,6 +133,7 @@ export const letterheadOf = (store: Store, chamberId?: string): Letterhead => {
   const chambers = store.practice("chamber");
   return {
     profile: store.practice("profile")[0],
+    chambers: chambers.filter((c) => c.active !== false),
     chamber: (chamberId ? store.practiceOne("chamber", chamberId) : undefined) ?? chambers.find((c) => c.id === store.meta.prefs?.chamberId) ?? chambers[0],
     doctorName: store.meta.session?.user.name ?? "",
   };

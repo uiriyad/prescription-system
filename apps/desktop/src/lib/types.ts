@@ -17,7 +17,7 @@ export interface OutboxEntry { id: string; type: ChangeType; data: unknown; crea
 export interface Session { serverUrl: string; token: string; user: { id: string; name: string; role: string }; deviceId: string }
 
 // ---- Practice data: the doctor's own records, shared with their assistants ----
-export type PracticeKind = "chamber" | "visit" | "set" | "profile" | "referral" | "expense" | "patientInfo" | "advice" | "settlement";
+export type PracticeKind = "chamber" | "visit" | "set" | "profile" | "referral" | "expense" | "patientInfo" | "advice" | "settlement" | "labReport" | "sms" | "draft" | "vaccine";
 export interface PracticeRow { id: string; ownerId: string; kind: PracticeKind; data: Record<string, unknown>; deleted: boolean; clientUpdatedAt: string }
 
 export interface Chamber {
@@ -33,12 +33,35 @@ export interface Visit {
   id: string; date: string; time?: string; chamberId: string; patientId: string; serial: number; type: VisitType; status: VisitStatus;
   fee: number; paid: number; payMethod?: "cash" | "bkash" | "nagad" | "card"; prescriptionId?: string;
   checkedInAt?: string; calledAt?: string; doneAt?: string; note?: string; vitals?: Record<string, number>;
+  /** "online" when the patient booked on the public page */
+  source?: "online" | "desk"; bookedPhone?: string;
+  /** Video consult room link */
+  videoUrl?: string;
 }
 export interface SetItem { medicineId: string | null; genericId: string; brandText: string; dose: string; timing: Timing; durationDays: number | null }
 export interface ReadySet { id: string; name: string; nameBn?: string; diagnosis: string; complaints: string[]; items: SetItem[]; tests: string[]; advice: string[] }
-export interface Profile { id: string; nameEn: string; nameBn?: string; degrees?: string; designation?: string; bmdcNo?: string; specialty?: string; phone?: string; headerColor?: string; padTopMm?: number; padMode?: "plain" | "pad" }
+export interface Letterhead {
+  layout?: "left" | "center" | "split"; logo?: string | null; logoSize?: number; accent?: string; nameSize?: number;
+  showBn?: boolean; showBmdc?: boolean; showChambers?: boolean; showQr?: boolean; band?: "line" | "bar" | "none";
+  footer?: string; marginMm?: number; font?: "sans" | "serif";
+}
+export interface Profile {
+  id: string; nameEn: string; nameBn?: string; degrees?: string; designation?: string; bmdcNo?: string; specialty?: string; phone?: string;
+  headerColor?: string; padTopMm?: number; padMode?: "plain" | "pad"; letterhead?: Letterhead;
+  bookingOn?: boolean; bookingSlug?: string; about?: string;
+}
 export interface Referral { id: string; patientId: string; to: string; reason: string; urgency: "routine" | "soon" | "urgent"; status: "pending" | "completed" | "cancelled"; createdAt: string }
 export interface Expense { id: string; chamberId: string; month: string; amount: number; note?: string }
 export interface PatientInfo { id: string; patientId: string; address?: string; bloodGroup?: string; chronic?: ("dm" | "htn")[]; note?: string }
 export interface Settlement { id: string; chamberId: string; period: string; gross: number; doctorShare: number; patients: number; settledAt: string }
-export type PracticeMap = { chamber: Chamber; visit: Visit; set: ReadySet; profile: Profile; referral: Referral; expense: Expense; patientInfo: PatientInfo; advice: { id: string; text: string }; settlement: Settlement };
+export interface LabResult { name: string; value: string; unit?: string; range?: string; flag?: "high" | "low" | "normal" }
+export interface LabReport {
+  id: string; patientId: string; title: string; reportDate: string; source: "centre" | "upload"; centre?: string;
+  results: LabResult[]; fileId?: string | null; fileName?: string | null; mime?: string | null; seen: boolean; receivedAt: string; note?: string;
+}
+export interface SmsLog { id: string; to: string; text: string; kind: string; patientId?: string | null; status: "sent" | "logged" | "failed" | "queued"; sentAt: string; detail?: string | null }
+export interface RxDraft { id: string; patientId: string; visitId?: string | null; draft: unknown; updatedAt: string }
+export interface VaccineRecord { id: string; patientId: string; given: Record<string, string> }
+export interface Advice { id: string; text: string; group?: string }
+export type PracticeMap = { chamber: Chamber; visit: Visit; set: ReadySet; profile: Profile; referral: Referral; expense: Expense; patientInfo: PatientInfo; advice: Advice; settlement: Settlement;
+  labReport: LabReport; sms: SmsLog; draft: RxDraft; vaccine: VaccineRecord };

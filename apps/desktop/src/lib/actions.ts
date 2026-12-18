@@ -124,8 +124,9 @@ export const updateVisit = (store: Store, v: Visit, patch: Partial<Visit>) => sa
 export const doctorShareOf = (c: Chamber | undefined, amount: number) => (c?.model === "split" ? Math.round((amount * c.doctorPct) / 100) : amount);
 
 /** Corrects a patient's name, age or gender. The mobile number (their account) does not change. */
-export async function updatePatient(store: Store, p: Patient, patch: { name: string; gender: Gender; ageYears?: number | null }) {
-  const data = PatientInput.parse({ id: p.id, phone: p.phone, name: patch.name.trim(), gender: patch.gender, ageYears: patch.ageYears ?? undefined, dateOfBirth: p.dateOfBirth ?? undefined });
-  await store.put("patients", [{ ...p, name: data.name, gender: data.gender, ageYears: data.ageYears ?? null }]);
+export async function updatePatient(store: Store, p: Patient, patch: { name: string; gender: Gender; ageYears?: number | null; dateOfBirth?: string | null }) {
+  const dob = patch.dateOfBirth === undefined ? p.dateOfBirth : patch.dateOfBirth;
+  const data = PatientInput.parse({ id: p.id, phone: p.phone, name: patch.name.trim(), gender: patch.gender, ageYears: patch.ageYears ?? undefined, dateOfBirth: dob ?? undefined });
+  await store.put("patients", [{ ...p, name: data.name, gender: data.gender, ageYears: data.ageYears ?? null, dateOfBirth: data.dateOfBirth ?? null }]);
   await enqueue(store, "patient", p.id, data);
 }

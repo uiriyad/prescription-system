@@ -38,3 +38,11 @@ label { display: block; font-size: 14px; font-weight: 600; color: var(--c-muted)
 .row { display: flex; gap: 10px; }
 .row > * { flex: 1; }
 .logrow { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--c-line); font-size: 14px; }
+
+.pill { display: inline-block; background: rgba(255,255,255,.14); border-radius: 4px; padding: 3px 10px; font-size: 13px; font-family: var(--f-en); flex: 0 0 auto !important; }
+.choice { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; background: white; border: 1px solid var(--c-line); border-radius: var(--r-md); padding: 12px 14px; margin-top: 8px; cursor: pointer; }
+.choice.on { border-color: var(--c-primary); box-shadow: 0 0 0 3px var(--c-primary-soft); }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 8px; }
+.day { display: flex; flex-direction: column; align-items: center; gap: 0; border: 1px solid var(--c-line); background: white; border-radius: var(--r-md); padding: 6px 0; cursor: pointer; }
+.day b { font-size: 18px; }
+.day.on { background: var(--c-primary); color: white; border-color: var(--c-primary); }

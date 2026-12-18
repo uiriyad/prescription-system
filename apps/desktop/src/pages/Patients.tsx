@@ -9,6 +9,9 @@ import { Dialog, Empty, PageHead, PatientPicker, toast, useChamber } from "../co
 import { ageText } from "../components/PatientPanel";
 import { FullHistory, SummaryPanel } from "../components/SummaryPanel";
 import { typeLabel } from "./Queue";
+import { AddReport, PatientReports } from "./LabReports";
+import { VaccineCard } from "./Vaccines";
+import { SmsDialog } from "./Messages";
 
 export const infoOf = (store: ReturnType<typeof useApp>["store"], patientId: string) => store.practice("patientInfo").find((i) => i.patientId === patientId);
 
@@ -63,6 +66,8 @@ export function PatientProfile({ id }: { id: string }) {
   const { current } = useChamber();
   const [edit, setEdit] = useState(false);
   const [refer, setRefer] = useState(false);
+  const [sms, setSms] = useState(false);
+  const [addReport, setAddReport] = useState(false);
   if (!p) return <><PageHead title={t("Patient", "রোগী")} /><div className="page-body"><div className="card"><Empty title={t("Not found", "পাওয়া যায়নি")} /></div></div></>;
   const info = infoOf(store, id);
   const visits = store.practice("visit").filter((v) => v.patientId === id && v.status !== "booked").sort((a, b) => b.date.localeCompare(a.date));
@@ -78,6 +83,7 @@ export function PatientProfile({ id }: { id: string }) {
       <PageHead title={p.name} sub={`${ageText(p)} · ${p.gender} · ${phoneText(p.phone)}`}>
         <button className="btn" onClick={() => setEdit(true)}><Icon name="edit" />{t("Edit", "এডিট")}</button>
         <button className="btn" onClick={() => setRefer(true)}><Icon name="send" />{t("Refer", "রেফার")}</button>
+        <button className="btn" onClick={() => setSms(true)}><Icon name="message" />SMS</button>
         <a className="btn" href={`#/certificates?patient=${p.id}`}><Icon name="award" />{t("Certificate", "সার্টিফিকেট")}</a>
         {current && <button className="btn" onClick={async () => { const v = await addVisit(store, { chamberId: current.id, patientId: p.id, type: rxs.length ? "followUp" : "new" }); toast(`${t("Added to queue · serial", "লাইনে যোগ হয়েছে · সিরিয়াল")} ${num(v.serial)}`); }}><Icon name="queue" />{t("Add to queue", "লাইনে যোগ")}</button>}
         <a className="btn primary" href={`#/rx?patient=${p.id}`}><Icon name="plus" />{t("New prescription", "নতুন প্রেসক্রিপশন")}</a>
@@ -100,6 +106,8 @@ export function PatientProfile({ id }: { id: string }) {
                 <button className={"chip" + (info?.chronic?.includes("htn") ? " on" : "")} onClick={() => setChronic("htn")}>{t("High blood pressure", "উচ্চ রক্তচাপ")}</button>
               </div>
             </section>
+            <PatientReports patientId={id} onAdd={() => setAddReport(true)} />
+            <VaccineCard patient={p} />
             <Trends patientId={id} />
             <section className="card flat">
               <div className="card-head" style={{ padding: "1rem 1.25rem 0" }}><h3>{t("Visits & payments", "ভিজিট ও পেমেন্ট")}</h3></div>
@@ -131,6 +139,8 @@ export function PatientProfile({ id }: { id: string }) {
       </div>
       {edit && <EditPatient onClose={() => setEdit(false)} id={id} />}
       {refer && <ReferDialog patientId={id} onClose={() => setRefer(false)} />}
+      {sms && <SmsDialog patient={p} onClose={() => setSms(false)} />}
+      {addReport && <AddReport patient={p} onClose={() => setAddReport(false)} />}
     </>
   );
 }

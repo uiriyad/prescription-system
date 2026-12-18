@@ -1,0 +1,83 @@
+# Builds the Pharmus desktop app for Mac (Apple chip and Intel) and Windows,
+# and puts the installers on the GitHub release "Pharmus desktop vX.Y.Z".
+# Runs by hand (Actions → Desktop app → Run workflow) or when the desktop app changes on main.
+name: Desktop app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop/**"
+      - "packages/**"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            args: --target aarch64-apple-darwin --bundles dmg
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            args: --target x86_64-apple-darwin --bundles dmg
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            args: --bundles msi,nsis
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The app connects to the online demo server by default; the login screen lets you change it.
+          VITE_API_URL: https://pharmus-demo.vercel.app
+          VITE_VERIFY_BASE: https://pharmus-demo.vercel.app
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          args: ${{ matrix.args }}
+          tagName: desktop-v__VERSION__
+          releaseName: Pharmus desktop v__VERSION__
+          releaseBody: |
+            Pharmus for Mac and Windows.
+
+            **Mac with Apple chip (M1–M4):** download the file ending in `aarch64.dmg`.
+            **Older Intel Mac:** download the file ending in `x64.dmg`.
+            **Windows:** download the file ending in `x64-setup.exe` (or the `.msi`).
+
+            The app is not yet signed, so the first time:
+            - **Mac:** open the .dmg, drag Pharmus to Applications, then right-click Pharmus → Open → Open.
+            - **Windows:** if SmartScreen appears, click "More info" → "Run anyway".
+
+            Demo login: 01700000001 / demo1234
+          releaseDraft: false
+          prerelease: true

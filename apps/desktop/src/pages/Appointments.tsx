@@ -35,7 +35,7 @@ export function Appointments() {
                   <tr key={v.id}>
                     <td style={{ width: "6rem" }}><b>{v.time ?? "—"}</b></td>
                     <td><b>{p?.name}</b><div className="small muted">{p ? phoneText(p.phone) : ""}</div></td>
-                    <td>{c?.name}</td><td><span className="tag">{typeLabel(v.type)}</span></td><td className="num">{money(v.fee)}</td>
+                    <td>{c?.name}</td><td><span className="tag">{typeLabel(v.type)}</span>{v.source === "online" && <span className="tag blue" style={{ marginLeft: 4 }}>{t("Online", "অনলাইন")}</span>}</td><td className="num">{money(v.fee)}</td>
                     <td className="right nowrap">
                       {p && <a className="btn small ghost" href={`https://wa.me/${p.phone.replace("+", "")}?text=${encodeURIComponent(`আসসালামু আলাইকুম ${p.name}, ${fmtDate(v.date)} ${v.time ?? ""} ${c?.name ?? ""} চেম্বারে আপনার সিরিয়াল আছে।`)}`} target="_blank" rel="noreferrer">{t("Remind", "মনে করান")}</a>}
                       {v.date === today() && <button className="btn small primary" onClick={async () => { await updateVisit(store, v, { status: "waiting", serial: nextSerial(store, v.chamberId, v.date), checkedInAt: new Date().toISOString() }); toast(t("Checked in", "চেক-ইন হয়েছে")); }}>{t("Check in", "চেক-ইন")}</button>}
