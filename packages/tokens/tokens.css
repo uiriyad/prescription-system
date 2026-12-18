@@ -1,7 +1,9 @@
 :root{
-  --c-white:#FFFFFF;--c-green:#1FC690;--c-pine:#0C4733;--c-charcoal:#06150F;
-  --c-alert:#D92D20;--c-alert-soft:#FEF0EF;--c-green-soft:#E8F9F2;--c-line:#E3E8E5;--c-muted:#5B6B64;
-  --f-en:'Inter',system-ui,sans-serif;--f-bn:'Hind Siliguri','Inter',system-ui,sans-serif;
+  /* Pharmus brand: lime green for actions, orange for attention, charcoal for strong surfaces. */
+  --c-white:#FFFFFF;--c-green:#8CC63F;--c-pine:#3E6B12;--c-charcoal:#1C1F1D;--c-dark:#2A2D2B;
+  --c-orange:#F37021;--c-orange-ink:#B8500F;--c-orange-soft:#FEF3EA;
+  --c-alert:#D92D20;--c-alert-soft:#FEF0EF;--c-green-soft:#F1F8E6;--c-line:#E6E7E3;--c-muted:#5F665F;
+  --f-en:'DM Sans','Inter',system-ui,sans-serif;--f-bn:'Hind Siliguri','DM Sans',system-ui,sans-serif;
   --r-sm:6px;--r-md:10px;--r-lg:16px;
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
 }

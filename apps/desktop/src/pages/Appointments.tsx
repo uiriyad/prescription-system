@@ -64,7 +64,7 @@ function BookDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title={t("Book a serial", "সিরিয়াল বুক করুন")} onClose={onClose}
       foot={<><button className="btn" onClick={onClose}>{t("Cancel", "বাতিল")}</button><button className="btn primary" disabled={!patient} onClick={async () => { await addVisit(store, { chamberId: cid, patientId: patient!.id, type, date, time, booked: true }); toast(t("Booked", "বুক হয়েছে")); onClose(); }}>{t("Book", "বুক করুন")}</button></>}>
-      {!patient ? <PatientPicker onPick={setPatient} /> : <div className="card row" style={{ background: "#F3FCF8" }}><b className="grow">{patient.name}</b><button className="btn small" onClick={() => setPatient(null)}>{t("Change", "বদলান")}</button></div>}
+      {!patient ? <PatientPicker onPick={setPatient} /> : <div className="card row" style={{ background: "var(--c-green-soft)" }}><b className="grow">{patient.name}</b><button className="btn small" onClick={() => setPatient(null)}>{t("Change", "বদলান")}</button></div>}
       <label>{t("Chamber", "চেম্বার")}<select value={cid} onChange={(e) => setCid(e.target.value)}>{chambers.map((c) => <option key={c.id} value={c.id}>{c.name} — {c.schedule}</option>)}</select></label>
       <div className="grid2"><label>{t("Date", "তারিখ")}<input type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} /></label><label>{t("Time", "সময়")}<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label></div>
       <div className="seg">{(["new", "followUp", "report"] as VisitType[]).map((x) => <button key={x} className={type === x ? "on" : ""} onClick={() => setType(x)}>{typeLabel(x)}</button>)}</div>

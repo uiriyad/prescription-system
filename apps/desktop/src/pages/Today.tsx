@@ -91,8 +91,8 @@ export function Today() {
             <section className="card">
               <div className="row" style={{ gap: "1.25rem" }}>
                 <div className="ring">
-                  <svg viewBox="0 0 36 36" width="100%" height="100%"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#E8F9F2" strokeWidth="4" />
-                    <circle cx="18" cy="18" r="15.5" fill="none" stroke="#1FC690" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${pct * 97.4} 97.4`} transform="rotate(-90 18 18)" /></svg>
+                  <svg viewBox="0 0 36 36" width="100%" height="100%"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#EEF5E4" strokeWidth="4" />
+                    <circle cx="18" cy="18" r="15.5" fill="none" stroke="#8CC63F" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${pct * 97.4} 97.4`} transform="rotate(-90 18 18)" /></svg>
                   <b>{num(seen)}/{num(visits.length)}</b>
                 </div>
                 <div><h3>{t("Today's progress", "আজকের অগ্রগতি")}</h3><div className="muted small">{num(seen)} {t("of", "/")} {num(visits.length)} {t("patients seen", "জন দেখা হয়েছে")}<br />{num(booked)} {t("booked for coming days", "জন সামনের দিনে বুক করা")}</div></div>

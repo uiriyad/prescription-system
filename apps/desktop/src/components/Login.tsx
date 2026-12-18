@@ -27,7 +27,7 @@ export function Login() {
     <div className="login">
       <div className="art">
         <div className="brand" style={{ color: "white" }}><img src={`${import.meta.env.BASE_URL}pharmus-mark.svg`} alt="" />Pharmus</div>
-        <h1>Write a prescription in under a minute.<br /><span className="bn" style={{ color: "#1FC690" }}>সহজে, দ্রুত, নিরাপদে।</span></h1>
+        <h1>Write a prescription in under a minute.<br /><span className="bn" style={{ color: "#8CC63F" }}>সহজে, দ্রুত, নিরাপদে।</span></h1>
         <ul>
           <li>Every patient's history from every Pharmus doctor, with their consent</li>
           <li>Allergy alerts before you print, even for combination medicines</li>

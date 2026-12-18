@@ -1,2 +1,2 @@
-{ "name": "Pharmus", "short_name": "Pharmus", "start_url": "/", "display": "standalone", "background_color": "#FFFFFF", "theme_color": "#0C4733",
+{ "name": "Pharmus", "short_name": "Pharmus", "start_url": "/", "display": "standalone", "background_color": "#FFFFFF", "theme_color": "#2A2D2B",
   "icons": [{ "src": "/pharmus-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }

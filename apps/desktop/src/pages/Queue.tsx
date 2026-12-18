@@ -23,7 +23,7 @@ export function Queue() {
   const shown = [...chambers].sort((a, b) => all.filter((v) => v.chamberId === b.id).length - all.filter((v) => v.chamberId === a.id).length);
   return (
     <>
-      <PageHead title={t("Serial & queue", "সিরিয়াল ও লাইন")} sub={<>{fmtDate(new Date(), { weekday: "long", day: "numeric", month: "long" })} · <b>{num(all.length)}</b> {t("total", "মোট")} · <b style={{ color: "#B54708" }}>{num(waiting)}</b> {t("waiting", "অপেক্ষায়")} · <b style={{ color: "#0C4733" }}>{num(consult)}</b> {t("with doctor", "ডাক্তারের কাছে")}</>}>
+      <PageHead title={t("Serial & queue", "সিরিয়াল ও লাইন")} sub={<>{fmtDate(new Date(), { weekday: "long", day: "numeric", month: "long" })} · <b>{num(all.length)}</b> {t("total", "মোট")} · <b style={{ color: "var(--c-orange-ink)" }}>{num(waiting)}</b> {t("waiting", "অপেক্ষায়")} · <b style={{ color: "var(--c-pine)" }}>{num(consult)}</b> {t("with doctor", "ডাক্তারের কাছে")}</>}>
         <a className="btn" href="#/display" target="_blank" rel="noreferrer" title={t("Show serial numbers on a TV in the waiting room", "ওয়েটিং রুমের টিভিতে সিরিয়াল দেখান")}><Icon name="tv" />{t("TV display", "টিভি ডিসপ্লে")}</a>
         <button className="btn primary" onClick={() => setAdding(chambers[0]?.id ?? "")}><Icon name="plus" />{t("Add patient", "রোগী যোগ")}</button>
       </PageHead>
@@ -34,7 +34,7 @@ export function Queue() {
             const list = all.filter((v) => v.chamberId === c.id);
             return (
               <section key={c.id} className="card flat">
-                <div className="qcol-head"><span className="dot" style={{ background: c.color ?? "#1FC690" }} /><h3 className="grow" style={{ fontSize: "1.125rem" }}>{c.name}{c.area ? `, ${c.area}` : ""}</h3>
+                <div className="qcol-head"><span className="dot" style={{ background: c.color ?? "#8CC63F" }} /><h3 className="grow" style={{ fontSize: "1.125rem" }}>{c.name}{c.area ? `, ${c.area}` : ""}</h3>
                   <span className="tag">{num(list.length)} {t("today", "আজ")}</span>
                   <button className="btn small" onClick={() => setAdding(c.id)}><Icon name="plus" size={16} />{t("Add", "যোগ")}</button></div>
                 {list.length === 0 && <div className="small muted" style={{ padding: "1.25rem" }}>{t("No patients in this chamber today.", "আজ এই চেম্বারে কোনো রোগী নেই।")}</div>}
@@ -64,14 +64,14 @@ export function Queue() {
             {allergies.length > 0 && <span className="tag red"><Icon name="alert" size={14} />{allergies.map((a) => a.genericName).join(", ")}</span>}</div>
           <div className="small muted">
             {v.status === "waiting" && <>{t("Waiting", "অপেক্ষায়")} {num(minutesSince(v.checkedInAt))} {t("min", "মিনিট")}</>}
-            {v.status === "consult" && <b style={{ color: "#0C4733" }}>{t("With the doctor now", "এখন ডাক্তারের কাছে")}</b>}
+            {v.status === "consult" && <b style={{ color: "var(--c-pine)" }}>{t("With the doctor now", "এখন ডাক্তারের কাছে")}</b>}
             {v.status === "done" && <>{t("Done", "শেষ")}</>}
             {v.status === "cancelled" && <>{t("Cancelled", "বাতিল")}</>}
             {v.vitals && Object.keys(v.vitals).length > 0 && <> · BP {v.vitals.bpSystolic ?? "–"}/{v.vitals.bpDiastolic ?? "–"}{v.vitals.weightKg ? ` · ${v.vitals.weightKg} kg` : ""}</>}
           </div>
           <div className="row wrap" style={{ gap: ".75rem" }}>
             {v.fee > v.paid ? <button className="linkbtn" onClick={onPay}>{t("Take fee", "ফি নিন")} {money(v.fee - v.paid)}</button>
-              : <span className="small" style={{ color: "#0C4733", fontWeight: 600 }}>{v.fee ? `${t("Paid", "পরিশোধ")} ${money(v.paid)}${v.payMethod ? ` · ${v.payMethod}` : ""}` : t("No fee", "ফি নেই")}</span>}
+              : <span className="small" style={{ color: "var(--c-pine)", fontWeight: 600 }}>{v.fee ? `${t("Paid", "পরিশোধ")} ${money(v.paid)}${v.payMethod ? ` · ${v.payMethod}` : ""}` : t("No fee", "ফি নেই")}</span>}
             {v.status !== "done" && v.status !== "cancelled" && <button className="linkbtn" onClick={onVitals}>{t("Vitals", "ভাইটালস")}</button>}
             <a className="linkbtn" href={`#/patients/${v.patientId}`}>{t("History", "ইতিহাস")}</a>
           </div>
@@ -110,7 +110,7 @@ function AddVisit({ chamberId, onClose }: { chamberId: string; onClose: () => vo
       foot={<><button className="btn" onClick={onClose}>{t("Cancel", "বাতিল")}</button><button className="btn primary" disabled={!patient || !cid} onClick={save}>{t("Add to queue", "লাইনে যোগ করুন")}</button></>}>
       <label>{t("Chamber", "চেম্বার")}<select value={cid} onChange={(e) => setCid(e.target.value)}>{chambers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       {!patient ? <PatientPicker onPick={setPatient} /> : (
-        <div className="card row" style={{ background: "#F3FCF8" }}><b className="grow">{patient.name}</b><span className="small muted">{ageText(patient)}</span><button className="btn small" onClick={() => setPatient(null)}>{t("Change", "বদলান")}</button></div>
+        <div className="card row" style={{ background: "var(--c-green-soft)" }}><b className="grow">{patient.name}</b><span className="small muted">{ageText(patient)}</span><button className="btn small" onClick={() => setPatient(null)}>{t("Change", "বদলান")}</button></div>
       )}
       {patient && <>
         <div><div className="section-title">{t("Visit type", "ভিজিটের ধরন")}</div>

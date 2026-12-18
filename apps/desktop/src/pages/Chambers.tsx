@@ -6,7 +6,7 @@ import type { Chamber } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { Dialog, Empty, PageHead, toast } from "../components/Kit";
 
-const blank: Omit<Chamber, "id"> = { name: "", area: "", address: "", phone: "", schedule: "", fees: { new: 800, followUp: 500, report: 0 }, model: "full", doctorPct: 100, rent: 0, settle: "daily", freeFollowUpDays: 14, active: true, color: "#1FC690" };
+const blank: Omit<Chamber, "id"> = { name: "", area: "", address: "", phone: "", schedule: "", fees: { new: 800, followUp: 500, report: 0 }, model: "full", doctorPct: 100, rent: 0, settle: "daily", freeFollowUpDays: 14, active: true, color: "#8CC63F" };
 
 export function Chambers() {
   const { store } = useApp();
@@ -55,7 +55,7 @@ function ChamberDialog({ value, onClose }: { value: Partial<Chamber>; onClose: (
         <label>{t("Address (printed)", "ঠিকানা (প্রিন্টে)")}<input value={c.address ?? ""} onChange={(e) => setC({ ...c, address: e.target.value })} /></label>
         <label>{t("Phone for serial (printed)", "সিরিয়ালের ফোন (প্রিন্টে)")}<input value={c.phone ?? ""} onChange={(e) => setC({ ...c, phone: e.target.value })} /></label>
         <label>{t("Days & time (printed)", "দিন ও সময় (প্রিন্টে)")}<input value={c.schedule ?? ""} onChange={(e) => setC({ ...c, schedule: e.target.value })} placeholder="Sat–Thu, 6–9 PM" /></label>
-        <label>{t("Colour", "রং")}<input type="color" value={c.color ?? "#1FC690"} onChange={(e) => setC({ ...c, color: e.target.value })} style={{ padding: ".25rem" }} /></label>
+        <label>{t("Colour", "রং")}<input type="color" value={c.color ?? "#8CC63F"} onChange={(e) => setC({ ...c, color: e.target.value })} style={{ padding: ".25rem" }} /></label>
       </div>
       <div className="section-title">{t("Fees (৳)", "ফি (৳)")}</div>
       <div className="grid3">

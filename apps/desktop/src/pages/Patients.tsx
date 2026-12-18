@@ -92,7 +92,7 @@ export function PatientProfile({ id }: { id: string }) {
                 <div><span>{t("Blood group", "রক্তের গ্রুপ")}</span><b>{info?.bloodGroup || "—"}</b></div>
                 <div><span>{t("Address", "ঠিকানা")}</span><b>{info?.address || "—"}</b></div>
                 <div><span>{t("Prescriptions", "প্রেসক্রিপশন")}</span><b>{num(rxs.length)}</b></div>
-                <div><span>{t("Fees due", "বাকি ফি")}</span><b style={{ color: due ? "#B54708" : undefined }}>{money(due)}</b></div>
+                <div><span>{t("Fees due", "বাকি ফি")}</span><b style={{ color: due ? "var(--c-orange-ink)" : undefined }}>{money(due)}</b></div>
               </div>
               <div className="row wrap" style={{ marginTop: "1rem" }}>
                 <span className="small muted">{t("Chronic care register:", "দীর্ঘমেয়াদি রোগের তালিকা:")}</span>
@@ -153,7 +153,7 @@ function Trends({ patientId }: { patientId: string }) {
         {sys.length >= 2 && <div><div className="small muted">{t("Blood pressure", "রক্তচাপ")}</div><b style={{ fontSize: "1.5rem" }}>{lastS?.v}/{lastD?.v ?? "–"}</b> <span className="small muted">mmHg · {fmtDate(lastS!.date)}</span>
           <svg className="spark" viewBox="0 0 300 75" preserveAspectRatio="none"><polyline fill="none" stroke="#D92D20" strokeWidth="2.5" points={line(sys, 60, 200)} /><polyline fill="none" stroke="#1D5FD1" strokeWidth="2.5" points={line(dia, 60, 200)} /></svg></div>}
         {wt.length >= 2 && <div><div className="small muted">{t("Weight", "ওজন")}</div><b style={{ fontSize: "1.5rem" }}>{lastW?.v}</b> <span className="small muted">kg · {fmtDate(lastW!.date)}</span>
-          <svg className="spark" viewBox="0 0 300 75" preserveAspectRatio="none"><polyline fill="none" stroke="#1FC690" strokeWidth="2.5" points={line(wt, Math.min(...wt.map((x) => x.v)) - 3, Math.max(...wt.map((x) => x.v)) + 3)} /></svg></div>}
+          <svg className="spark" viewBox="0 0 300 75" preserveAspectRatio="none"><polyline fill="none" stroke="#8CC63F" strokeWidth="2.5" points={line(wt, Math.min(...wt.map((x) => x.v)) - 3, Math.max(...wt.map((x) => x.v)) + 3)} /></svg></div>}
       </div>
     </section>
   );

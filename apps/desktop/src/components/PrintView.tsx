@@ -37,7 +37,7 @@ export function Head({ lh }: { lh: Letterhead }) {
   const pf = lh.profile;
   if (pf?.padMode === "pad") return <div style={{ height: `${pf.padTopMm ?? 40}mm` }} />;
   return (
-    <div className="head" style={{ ["--hc" as string]: pf?.headerColor ?? "#0C4733" }}>
+    <div className="head" style={{ ["--hc" as string]: pf?.headerColor ?? "#2F5410" }}>
       <div>
         <div className="dn">{pf?.nameEn || lh.doctorName}</div>
         {pf?.degrees && <div><b>{pf.degrees}</b></div>}

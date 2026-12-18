@@ -12,7 +12,7 @@ export function Settings() {
   const session = store.meta.session!;
   const isDoctor = session.user.role === "doctor";
   const cur = store.practice("profile")[0];
-  const [f, setF] = useState<Omit<Profile, "id"> & { id?: string }>(cur ?? { nameEn: session.user.name, padMode: "plain", padTopMm: 40, headerColor: "#0C4733" });
+  const [f, setF] = useState<Omit<Profile, "id"> & { id?: string }>(cur ?? { nameEn: session.user.name, padMode: "plain", padTopMm: 40, headerColor: "#2F5410" });
   const prefs = store.meta.prefs ?? {};
   const setPrefs = (p: Partial<typeof prefs>) => store.setMeta({ prefs: { ...prefs, ...p } });
   const field = (k: keyof Profile, label: string, ph = "") => <label>{label}<input value={(f[k] as string) ?? ""} placeholder={ph} onChange={(e) => setF({ ...f, [k]: e.target.value })} disabled={!isDoctor} /></label>;
@@ -34,7 +34,7 @@ export function Settings() {
                 {field("specialty", t("Specialty", "বিশেষত্ব"), "Internal Medicine")}
                 {field("bmdcNo", t("BMDC registration no.", "বিএমডিসি নম্বর"), "A-12345")}
                 {field("phone", t("Phone", "ফোন"))}
-                <label>{t("Header colour", "হেডারের রং")}<input type="color" value={f.headerColor ?? "#0C4733"} onChange={(e) => setF({ ...f, headerColor: e.target.value })} style={{ padding: ".25rem" }} /></label>
+                <label>{t("Header colour", "হেডারের রং")}<input type="color" value={f.headerColor ?? "#2F5410"} onChange={(e) => setF({ ...f, headerColor: e.target.value })} style={{ padding: ".25rem" }} /></label>
               </div>
             </section>
             <section className="card stack">

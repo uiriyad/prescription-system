@@ -117,14 +117,14 @@ export async function seedDemoPractice(db: Db, ids: Record<string, string>) {
   // Profile and chambers
   await save("profile", stableId("profile", drA), {
     nameEn: "Dr. Demo Rahman", nameBn: "ডা. ডেমো রহমান", degrees: "MBBS, FCPS (Medicine)", designation: "Consultant, Internal Medicine",
-    bmdcNo: "A-00001", specialty: "Internal Medicine", phone: "01700000001", headerColor: "#0C4733",
+    bmdcNo: "A-00001", specialty: "Internal Medicine", phone: "01700000001", headerColor: "#2F5410",
   });
   const ch = {
     centre: stableId("chamber", "centre"), own: stableId("chamber", "own"), hosp: stableId("chamber", "hosp"),
   };
-  await save("chamber", ch.centre, { name: "Demo Diagnostic Centre", area: "Dhanmondi", address: "House 16, Road 2, Dhanmondi, Dhaka", phone: "01700000102", schedule: "Sat–Thu, 6–9 PM", fees: { new: 800, followUp: 500, report: 0 }, model: "split", doctorPct: 70, rent: 0, settle: "daily", freeFollowUpDays: 14, active: true, color: "#1FC690" });
-  await save("chamber", ch.own, { name: "Own Chamber", area: "Mohammadpur", address: "House 9, Road 4, Mohammadpur, Dhaka", phone: "01700000101", schedule: "Mon & Wed, 7–9 PM", fees: { new: 600, followUp: 400, report: 0 }, model: "full", doctorPct: 100, rent: 0, settle: "daily", freeFollowUpDays: 30, active: true, color: "#0C4733" });
-  await save("chamber", ch.hosp, { name: "City Hospital", area: "Mirpur", address: "Mirpur 1, Dhaka", phone: "01700000103", schedule: "Fri, 10 AM–1 PM", fees: { new: 1000, followUp: 600, report: 300 }, model: "rent", doctorPct: 100, rent: 8000, settle: "monthly", freeFollowUpDays: 10, active: true, color: "#E8A317" });
+  await save("chamber", ch.centre, { name: "Demo Diagnostic Centre", area: "Dhanmondi", address: "House 16, Road 2, Dhanmondi, Dhaka", phone: "01700000102", schedule: "Sat–Thu, 6–9 PM", fees: { new: 800, followUp: 500, report: 0 }, model: "split", doctorPct: 70, rent: 0, settle: "daily", freeFollowUpDays: 14, active: true, color: "#8CC63F" });
+  await save("chamber", ch.own, { name: "Own Chamber", area: "Mohammadpur", address: "House 9, Road 4, Mohammadpur, Dhaka", phone: "01700000101", schedule: "Mon & Wed, 7–9 PM", fees: { new: 600, followUp: 400, report: 0 }, model: "full", doctorPct: 100, rent: 0, settle: "daily", freeFollowUpDays: 30, active: true, color: "#0C506B" });
+  await save("chamber", ch.hosp, { name: "City Hospital", area: "Mirpur", address: "Mirpur 1, Dhaka", phone: "01700000103", schedule: "Fri, 10 AM–1 PM", fees: { new: 1000, followUp: 600, report: 300 }, model: "rent", doctorPct: 100, rent: 8000, settle: "monthly", freeFollowUpDays: 10, active: true, color: "#F37021" });
 
   // Ready sets
   const sets: [string, string, string[], ReturnType<typeof items>, string[], string[]][] = [

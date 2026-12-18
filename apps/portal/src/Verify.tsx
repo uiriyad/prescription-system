@@ -22,8 +22,8 @@ export function Verify({ id }: { id: string }) {
         {err && <div className="card">{err}</div>}
         {r && !r.valid && <div className="card" style={{ borderLeft: "6px solid #D92D20" }}><h2 style={{ color: "#D92D20", margin: 0 }}>✕ পাওয়া যায়নি · Not found</h2><p>This prescription is not in Pharmus. Do not dispense without checking with the doctor.</p></div>}
         {r && r.valid && (
-          <div className="card" style={{ borderLeft: "6px solid #1FC690" }}>
-            <h2 style={{ color: "#0C4733", margin: 0 }}>✓ আসল প্রেসক্রিপশন · Genuine</h2>
+          <div className="card" style={{ borderLeft: "6px solid #8CC63F" }}>
+            <h2 style={{ color: "#3E6B12", margin: 0 }}>✓ আসল প্রেসক্রিপশন · Genuine</h2>
             <p style={{ margin: "8px 0 16px" }}>Issued {new Date(r.issuedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</p>
             <div><b>{r.doctor.name}</b>{r.doctor.degrees ? `, ${r.doctor.degrees}` : ""}</div>
             {r.doctor.bmdcNo && <div>BMDC {r.doctor.bmdcNo} {r.doctor.bmdcVerified ? "· verified ✓" : "· not yet verified"}</div>}

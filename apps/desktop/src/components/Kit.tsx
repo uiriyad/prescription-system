@@ -80,7 +80,7 @@ function NewPatientForm({ phone, onCreated }: { phone: string; onCreated: (p: Pa
     try { onCreated(await createPatient(store, { phone, name, gender, ageYears: age ? Number(age) : undefined })); } catch (x) { setErr((x as Error).message); }
   }
   return (
-    <form className="card stack" onSubmit={save} style={{ background: "#FAFBFB" }}>
+    <form className="card stack" onSubmit={save} style={{ background: "#FAFAF8" }}>
       <div className="section-title" style={{ margin: 0 }}>{t("New patient", "নতুন রোগী")} · {phoneText(phone)}</div>
       <label>{t("Name", "নাম")}<input value={name} onChange={(e) => setName(e.target.value)} required autoFocus /></label>
       <div className="grid2">

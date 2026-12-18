@@ -142,7 +142,7 @@ function Sidebar({ path, closed }: { path: string; closed: boolean }) {
           </div>
         </div>
         <div className="helpcard row">
-          <span className="avatar" style={{ background: "#FFF6E5", color: "#B54708", width: "2rem", height: "2rem" }}><Icon name="help" size={18} /></span>
+          <span className="avatar" style={{ background: "var(--c-orange-soft)", color: "var(--c-orange-ink)", width: "2rem", height: "2rem" }}><Icon name="help" size={18} /></span>
           <div className="grow"><div className="tiny muted">{t("Need help?", "সাহায্য দরকার?")}</div><b className="small">{t("Pharmus support", "ফার্মাস সাপোর্ট")}</b></div>
           <a className="btn small primary" href="tel:+8801700000000" title={t("Call support", "সাপোর্টে কল")}><Icon name="phone" size={16} />{t("Call", "কল")}</a>
         </div>

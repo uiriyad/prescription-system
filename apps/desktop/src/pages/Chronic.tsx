@@ -30,7 +30,7 @@ export function Chronic() {
         <div className="stats" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
           <div className="stat"><span className="lbl">{t("Enrolled", "তালিকাভুক্ত")}</span><span className="val">{num(rows.length)}</span></div>
           <div className="stat"><span className="lbl">{t("Not controlled (last reading)", "নিয়ন্ত্রণে নেই")}</span><span className="val" style={{ color: high ? "#D92D20" : undefined }}>{num(high)}</span></div>
-          <div className="stat"><span className="lbl">{t("No review in 90 days", "৯০ দিনে দেখানো হয়নি")}</span><span className="val" style={{ color: overdue ? "#B54708" : undefined }}>{num(overdue)}</span></div>
+          <div className="stat"><span className="lbl">{t("No review in 90 days", "৯০ দিনে দেখানো হয়নি")}</span><span className="val" style={{ color: overdue ? "var(--c-orange-ink)" : undefined }}>{num(overdue)}</span></div>
         </div>
         <div className="card flat">
           {rows.length === 0 ? <Empty title={t("No one enrolled yet", "এখনো কেউ তালিকায় নেই")} /> : (
