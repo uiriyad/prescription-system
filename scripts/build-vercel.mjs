@@ -1,6 +1,7 @@
 // Builds the online demo as Vercel Build Output (v3):
-//   /          patient portal
+//   /          sends doctors to /doctor/ (patient portal is paused; build with PORTAL=on to open it again)
 //   /doctor/   doctor app (browser version, IndexedDB)
+//   /v/<id>    prescription check from the QR code (always on, printed prescriptions point here)
 //   /api/*     the real API on in-memory PGlite with sample data
 import { execSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -9,6 +10,8 @@ import { dirname, join } from "node:path";
 import { build } from "esbuild";
 
 const root = process.cwd();
+/** The patient portal (login, booking page) is paused for now; PORTAL=on brings it back. */
+const portalOn = process.env.PORTAL === "on";
 const out = join(root, ".vercel/output");
 const run = (cmd, env = {}) => execSync(cmd, { stdio: "inherit", env: { ...process.env, VITE_DEMO: "1", ...env } });
 rmSync(out, { recursive: true, force: true });
@@ -37,12 +40,21 @@ writeFileSync(join(fn, "package.json"), JSON.stringify({ type: "module" }));
 
 writeFileSync(join(out, "config.json"), JSON.stringify({
   version: 3,
-  routes: [
+  routes: portalOn ? [
     { src: "^/api/(.*)$", dest: "/api" },
     { src: "^/health$", dest: "/api" },
     { handle: "filesystem" },
     { src: "^/doctor/.*", dest: "/doctor/index.html" },
     { src: "^/(.*)$", dest: "/index.html" },
+  ] : [
+    { src: "^/api/(.*)$", dest: "/api" },
+    { src: "^/health$", dest: "/api" },
+    { src: "^/(index\\.html)?$", status: 307, headers: { Location: "/doctor/" } },
+    { src: "^/d/.*", status: 307, headers: { Location: "/doctor/" } },
+    { handle: "filesystem" },
+    { src: "^/doctor/.*", dest: "/doctor/index.html" },
+    { src: "^/v/[0-9a-fA-F-]{36}$", dest: "/index.html" },
+    { src: "^/(.*)$", status: 307, headers: { Location: "/doctor/" } },
   ],
 }, null, 2));
 console.log("Build output ready in .vercel/output");
